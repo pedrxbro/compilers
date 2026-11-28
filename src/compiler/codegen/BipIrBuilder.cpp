@@ -34,7 +34,6 @@ struct KnownSymbol
     bool isSupported = false;
     std::size_t size = 1;
     std::string assemblyName;
-
     bool isParameter = false;
     std::string type;
     std::optional<std::size_t> parameterPosition;
@@ -44,7 +43,6 @@ struct KnownRoutine
 {
     std::string type;
     std::string scope;
-
     std::vector<const SymbolTableEntry *> parameters;
 };
 
@@ -59,14 +57,10 @@ std::string normalizedName(const std::string &name)
     std::string result = name;
 
     std::transform(
-        result.begin(),
-        result.end(),
-        result.begin(),
+        result.begin(), result.end(), result.begin(),
         [](unsigned char character)
         {
-            return static_cast<char>(
-                std::toupper(character)
-                );
+            return static_cast<char>(std::toupper(character));
         }
         );
 
@@ -133,6 +127,19 @@ ExpressionPtr makeBinary(
     return expression;
 }
 
+ExpressionPtr makeFunctionCall(
+    const SourceToken &identifier,
+    std::vector<ExpressionPtr> arguments
+    )
+{
+    auto expression = std::make_shared<Expression>();
+    expression->operation = Operation::FunctionCall;
+    expression->name = identifier.lexeme;
+    expression->arguments = std::move(arguments);
+    expression->position = identifier.position;
+    return expression;
+}
+
 std::optional<long long> literalIndexValue(
     const ExpressionPtr &expression
     )
@@ -149,8 +156,7 @@ std::optional<long long> literalIndexValue(
 
     if (expression->operation == Operation::Negate)
     {
-        const auto operand =
-            literalIndexValue(expression->left);
+        const auto operand = literalIndexValue(expression->left);
 
         if (operand.has_value())
         {
@@ -169,37 +175,28 @@ int precedence(TokenId id)
     {
     case t_OU_LOGICO:
         return 1;
-
     case t_E_LOGICO:
         return 2;
-
     case t_OU_BIT_BIT:
         return 3;
-
     case t_OU_EXCLUSIVO_BIT_BIT:
         return 4;
-
     case t_E_BIT_BIT:
         return 5;
-
     case t_IGUAL:
     case t_DIFERENTE:
         return 6;
-
     case t_MAIOR_QUE:
     case t_MENOR_QUE:
     case t_MAIOR_IGUAL_QUE:
     case t_MENOR_IGUAL_QUE:
         return 7;
-
     case t_DESLOCA_DIREITA:
     case t_DESLOCA_ESQUERDA:
         return 8;
-
     case t_MAIS:
     case t_MENOS:
         return 9;
-
     default:
         return -1;
     }
@@ -211,49 +208,34 @@ Operation binaryOperation(TokenId id)
     {
     case t_MAIS:
         return Operation::Add;
-
     case t_MENOS:
         return Operation::Subtract;
-
     case t_E_BIT_BIT:
         return Operation::BitwiseAnd;
-
     case t_OU_BIT_BIT:
         return Operation::BitwiseOr;
-
     case t_OU_EXCLUSIVO_BIT_BIT:
         return Operation::BitwiseXor;
-
     case t_DESLOCA_ESQUERDA:
         return Operation::ShiftLeft;
-
     case t_DESLOCA_DIREITA:
         return Operation::ShiftRight;
-
     case t_IGUAL:
         return Operation::Equal;
-
     case t_DIFERENTE:
         return Operation::NotEqual;
-
     case t_MAIOR_QUE:
         return Operation::Greater;
-
     case t_MENOR_QUE:
         return Operation::Less;
-
     case t_MAIOR_IGUAL_QUE:
         return Operation::GreaterEqual;
-
     case t_MENOR_IGUAL_QUE:
         return Operation::LessEqual;
-
     case t_E_LOGICO:
         return Operation::LogicalAnd;
-
     case t_OU_LOGICO:
         return Operation::LogicalOr;
-
     default:
         throw CodegenError(
             "Operador binario sem suporte no gerador BIP."
@@ -287,7 +269,6 @@ int parseInteger(const SourceToken &token)
     try
     {
         std::size_t consumed = 0;
-
         const long long parsed =
             std::stoll(digits, &consumed, base);
 
@@ -335,9 +316,7 @@ public:
                 );
         }
 
-        // Reserva todos os identificadores originais.
-        for (const SymbolTableEntry &symbol :
-             analysis.symbolTable)
+        for (const SymbolTableEntry &symbol : analysis.symbolTable)
         {
             reservedAssemblyNames_.insert(
                 normalizedName(symbol.name)
@@ -349,8 +328,7 @@ public:
         reservedAssemblyNames_.insert("_PRINCIPAL");
 
         // Registra as assinaturas das sub-rotinas.
-        for (const SymbolTableEntry &symbol :
-             analysis.symbolTable)
+        for (const SymbolTableEntry &symbol : analysis.symbolTable)
         {
             if (symbol.kind != "funcao")
             {
@@ -370,8 +348,7 @@ public:
             routine.scope = "global::" + symbol.name;
 
             if (!routines_.emplace(
-                              symbol.name,
-                              std::move(routine)
+                              symbol.name, std::move(routine)
                               ).second)
             {
                 throw CodegenError(
@@ -381,9 +358,7 @@ public:
             }
         }
 
-        // Associa os parametros ao escopo da rotina.
-        for (const SymbolTableEntry &symbol :
-             analysis.symbolTable)
+        for (const SymbolTableEntry &symbol : analysis.symbolTable)
         {
             if (symbol.kind != "parametro")
             {
@@ -411,14 +386,12 @@ public:
             }
         }
 
-        // A ordem dos parametros segue a assinatura.
         for (auto &entry : routines_)
         {
             auto &parameters = entry.second.parameters;
 
             std::sort(
-                parameters.begin(),
-                parameters.end(),
+                parameters.begin(), parameters.end(),
                 [](const SymbolTableEntry *left,
                    const SymbolTableEntry *right)
                 {
@@ -427,9 +400,7 @@ public:
                 }
                 );
 
-            for (std::size_t i = 0;
-                 i < parameters.size();
-                 ++i)
+            for (std::size_t i = 0; i < parameters.size(); ++i)
             {
                 if (parameters[i]->parameterPosition.value_or(0)
                     != i + 1)
@@ -442,18 +413,15 @@ public:
             }
         }
 
-        // Ordenacao deterministica para alocacao de memoria.
         std::vector<const SymbolTableEntry *> ordered;
 
-        for (const SymbolTableEntry &symbol :
-             analysis.symbolTable)
+        for (const SymbolTableEntry &symbol : analysis.symbolTable)
         {
             ordered.push_back(&symbol);
         }
 
         std::sort(
-            ordered.begin(),
-            ordered.end(),
+            ordered.begin(), ordered.end(),
             [](const SymbolTableEntry *left,
                const SymbolTableEntry *right)
             {
@@ -482,9 +450,7 @@ public:
 
             KnownSymbol known;
 
-            known.isParameter =
-                symbol->kind == "parametro";
-
+            known.isParameter = symbol->kind == "parametro";
             known.isVector =
                 symbol->kind == "vetor" ||
                 (known.isParameter &&
@@ -492,14 +458,11 @@ public:
 
             known.isSupported = symbol->type == "inteiro";
             known.type = symbol->type;
-
-            known.parameterPosition =
-                symbol->parameterPosition;
+            known.parameterPosition = symbol->parameterPosition;
 
             if (known.isVector)
             {
-                known.size =
-                    symbol->vectorSize.value_or(0);
+                known.size = symbol->vectorSize.value_or(0);
             }
 
             if (symbol->scope == "global")
@@ -508,16 +471,12 @@ public:
             }
             else
             {
-                // M3.2: utiliza o nome da rotina e
-                // do identificador para gerar a memoria.
-                known.assemblyName =
-                    allocateLocalName(*symbol);
+                known.assemblyName = allocateLocalName(*symbol);
             }
 
             const bool inserted =
                 symbols_[symbol->scope]
-                    .emplace(symbol->name, known)
-                    .second;
+                    .emplace(symbol->name, known).second;
 
             if (!inserted)
             {
@@ -531,47 +490,21 @@ public:
 
     Program parse()
     {
-        consume(
-            t_PROGRAMA,
-            "Palavra 'programa' esperada."
-            );
-
-        consume(
-            t_IDENTIFICADOR,
-            "Identificador do programa esperado."
-            );
+        consume(t_PROGRAMA, "Palavra 'programa' esperada.");
+        consume(t_IDENTIFICADOR, "Identificador do programa esperado.");
 
         // As definicoes aparecem antes de INICIO.
-        while (check(t_PROCEDIMENTO) ||
-               check(t_FUNCAO))
+        while (check(t_PROCEDIMENTO) || check(t_FUNCAO))
         {
-            if (check(t_FUNCAO))
-            {
-                fail(
-                    "Funcoes com retorno ainda nao possuem "
-                    "geracao BIP nesta etapa da M3.2."
-                    );
-            }
-
-            parseProcedure();
+            parseRoutine();
         }
 
-        consume(
-            t_INICIO,
-            "Palavra 'inicio' esperada."
-            );
+        consume(t_INICIO, "Palavra 'inicio' esperada.");
 
         parseStatementList(program_.statements);
 
-        consume(
-            t_FIM,
-            "Palavra 'fim' esperada."
-            );
-
-        consume(
-            DOLLAR,
-            "Tokens apos o fim do programa."
-            );
+        consume(t_FIM, "Palavra 'fim' esperada.");
+        consume(DOLLAR, "Tokens apos o fim do programa.");
 
         if (index_ != tokens_.size())
         {
@@ -628,14 +561,9 @@ private:
         return advance();
     }
 
-    [[noreturn]] void fail(
-        const std::string &message
-        ) const
+    [[noreturn]] void fail(const std::string &message) const
     {
-        throw CodegenError(
-            message,
-            current().position
-            );
+        throw CodegenError(message, current().position);
     }
 
     static bool reservedName(const std::string &name)
@@ -645,15 +573,7 @@ private:
                name.rfind("__bip_vec_slot_", 0) == 0;
     }
 
-    // ========================================================
-    // M3.2 - NOMENCLATURA DE MEMORIA E ROTULOS
-    // ========================================================
-
-    // Reserva um nome legivel e exclusivo para o Assembly.
-    // Em caso de colisao, acrescenta um sufixo numerico.
-    std::string allocateUniqueName(
-        const std::string &baseName
-        )
+    std::string allocateUniqueName(const std::string &baseName)
     {
         std::string candidate = baseName;
         std::size_t suffix = 2;
@@ -668,21 +588,17 @@ private:
                 return candidate;
             }
 
-            candidate =
-                baseName + "_" +
-                std::to_string(suffix++);
+            candidate = baseName + "_" +
+                        std::to_string(suffix++);
         }
     }
 
-    // Mantem a nomenclatura anterior para variaveis
-    // de escopos internos do programa principal.
     std::string allocateInternalLocalName()
     {
         for (;;)
         {
             const std::string name =
-                "__bip_local_" +
-                std::to_string(nextLocalId_++);
+                "__bip_local_" + std::to_string(nextLocalId_++);
 
             if (reservedAssemblyNames_.insert(
                                           normalizedName(name)
@@ -693,22 +609,7 @@ private:
         }
     }
 
-    // Gera nomes conforme o padrao dos slides:
-    //
-    // global::exibir
-    // x -> EXIBIR_x
-    //
-    // global::exibir
-    // resultado -> EXIBIR_resultado
-    //
-    // global::exibir::entao#1
-    // resultado -> EXIBIR_ENTAO_1_resultado
-    //
-    // global::exibir::faca#2::entao#3
-    // valor -> EXIBIR_FACA_2_ENTAO_3_valor
-    std::string allocateLocalName(
-        const SymbolTableEntry &symbol
-        )
+    std::string allocateLocalName(const SymbolTableEntry &symbol)
     {
         const std::string globalPrefix = "global::";
 
@@ -720,49 +621,34 @@ private:
         const std::string relativeScope =
             symbol.scope.substr(globalPrefix.size());
 
-        const auto firstSeparator =
-            relativeScope.find("::");
+        const auto firstSeparator = relativeScope.find("::");
 
         const std::string routineName =
             relativeScope.substr(0, firstSeparator);
 
-        // Escopos internos do principal nao pertencem
-        // a uma rotina registrada na tabela.
-        if (routines_.find(routineName) ==
-            routines_.end())
+        if (routines_.find(routineName) == routines_.end())
         {
             return allocateInternalLocalName();
         }
 
-        std::string prefix =
-            normalizedName(routineName);
+        std::string prefix = normalizedName(routineName);
 
         if (firstSeparator != std::string::npos)
         {
-            std::size_t start =
-                firstSeparator + 2;
+            std::size_t start = firstSeparator + 2;
 
             while (start < relativeScope.size())
             {
-                const auto end =
-                    relativeScope.find("::", start);
+                const auto end = relativeScope.find("::", start);
 
-                std::string part =
-                    relativeScope.substr(
-                        start,
-                        end == std::string::npos
-                            ? std::string::npos
-                            : end - start
-                        );
-
-                // O caractere # pertence ao nome do
-                // escopo semantico, mas nao ao Assembly.
-                std::replace(
-                    part.begin(),
-                    part.end(),
-                    '#',
-                    '_'
+                std::string part = relativeScope.substr(
+                    start,
+                    end == std::string::npos
+                        ? std::string::npos
+                        : end - start
                     );
+
+                std::replace(part.begin(), part.end(), '#', '_');
 
                 prefix += "_" + normalizedName(part);
 
@@ -775,48 +661,26 @@ private:
             }
         }
 
-        const std::string baseName =
-            prefix + "_" + symbol.name;
-
-        return allocateUniqueName(baseName);
+        return allocateUniqueName(prefix + "_" + symbol.name);
     }
 
-    // Gera rotulos com o nome original da rotina:
-    //
-    // exibir -> _EXIBIR
-    // dobro  -> _DOBRO
-    //
-    // O nome _PRINCIPAL permanece reservado.
-    std::string allocateRoutineLabel(
-        const std::string &routineName
-        )
+    std::string allocateRoutineLabel(const std::string &routineName)
     {
         const std::string baseName =
             "_" + normalizedName(routineName);
 
-        // Trata separadamente o rotulo reservado,
-        // mantendo um nome significativo para a rotina.
         if (baseName == "_PRINCIPAL")
         {
-            return allocateUniqueName(
-                "_PRINCIPAL_2"
-                );
+            return allocateUniqueName("_PRINCIPAL_2");
         }
 
         return allocateUniqueName(baseName);
     }
 
-    // ========================================================
-    // GERENCIAMENTO DE ESCOPOS
-    // ========================================================
-
     void enterScope(const std::string &label)
     {
         const std::string qualifiedName =
-            scopeStack_.back() +
-            "::" +
-            label +
-            "#" +
+            scopeStack_.back() + "::" + label + "#" +
             std::to_string(nextInternalScopeIndex_++);
 
         scopeStack_.push_back(qualifiedName);
@@ -834,9 +698,7 @@ private:
         scopeStack_.pop_back();
     }
 
-    const KnownSymbol &requireSymbol(
-        const SourceToken &token
-        ) const
+    const KnownSymbol &requireSymbol(const SourceToken &token) const
     {
         if (reservedName(token.lexeme))
         {
@@ -847,14 +709,10 @@ private:
                 );
         }
 
-        // A busca percorre exclusivamente os ancestrais
-        // do escopo atual.
         for (auto scope = scopeStack_.rbegin();
-             scope != scopeStack_.rend();
-             ++scope)
+             scope != scopeStack_.rend(); ++scope)
         {
-            const auto scopeFound =
-                symbols_.find(*scope);
+            const auto scopeFound = symbols_.find(*scope);
 
             if (scopeFound == symbols_.end())
             {
@@ -883,8 +741,7 @@ private:
         }
 
         throw CodegenError(
-            "Identificador '" +
-                token.lexeme +
+            "Identificador '" + token.lexeme +
                 "' nao corresponde a variavel ou vetor "
                 "inteiro visivel no escopo atual.",
             token.position
@@ -895,14 +752,12 @@ private:
         const SourceToken &identifier
         ) const
     {
-        const auto found =
-            routines_.find(identifier.lexeme);
+        const auto found = routines_.find(identifier.lexeme);
 
         if (found == routines_.end())
         {
             throw CodegenError(
-                "Sub-rotina '" +
-                    identifier.lexeme +
+                "Sub-rotina '" + identifier.lexeme +
                     "' nao encontrada na tabela de simbolos.",
                 identifier.position
                 );
@@ -912,25 +767,54 @@ private:
     }
 
     // ========================================================
-    // M3.2 - DEFINICAO DE PROCEDIMENTOS
+    // M3.2 - DEFINICAO DE PROCEDIMENTOS E FUNCOES
     // ========================================================
 
-    void parseProcedure()
+    void parseRoutine()
     {
-        consume(
-            t_PROCEDIMENTO,
-            "Palavra 'procedimento' esperada."
-            );
+        const bool isFunction = check(t_FUNCAO);
+
+        if (isFunction)
+        {
+            consume(t_FUNCAO, "Palavra 'funcao' esperada.");
+        }
+        else
+        {
+            consume(
+                t_PROCEDIMENTO,
+                "Palavra 'procedimento' esperada."
+                );
+        }
+
+        std::optional<SourceToken> returnTypeToken;
+
+        if (isFunction)
+        {
+            returnTypeToken = advance();
+        }
 
         const SourceToken identifier = consume(
             t_IDENTIFICADOR,
-            "Nome do procedimento esperado."
+            "Nome da sub-rotina esperado."
             );
 
-        const KnownRoutine &known =
-            requireRoutine(identifier);
+        const KnownRoutine &known = requireRoutine(identifier);
 
-        if (known.type != "void")
+        if (isFunction)
+        {
+            if (!returnTypeToken.has_value() ||
+                returnTypeToken->id != t_INTEIRO ||
+                known.type != "inteiro")
+            {
+                throw CodegenError(
+                    "Tipo de retorno sem suporte BIP na funcao '" +
+                        identifier.lexeme + "': " + known.type +
+                        ". Apenas retorno INTEIRO e suportado.",
+                    identifier.position
+                    );
+            }
+        }
+        else if (known.type != "void")
         {
             throw CodegenError(
                 "Procedimento diverge da tabela de simbolos: " +
@@ -939,13 +823,10 @@ private:
                 );
         }
 
-        if (!definedRoutines_.insert(
-                                 identifier.lexeme
-                                 ).second)
+        if (!definedRoutines_.insert(identifier.lexeme).second)
         {
             throw CodegenError(
-                "Procedimento duplicado no IR: " +
-                    identifier.lexeme,
+                "Sub-rotina duplicada no IR: " + identifier.lexeme,
                 identifier.position
                 );
         }
@@ -953,23 +834,19 @@ private:
         Routine routine;
 
         routine.name = identifier.lexeme;
-
-        // O rotulo passa a utilizar o nome da rotina.
-        routine.label =
-            allocateRoutineLabel(identifier.lexeme);
-
+        routine.label = allocateRoutineLabel(identifier.lexeme);
         routine.scope = known.scope;
         routine.position = identifier.position;
+        routine.returnType = known.type;
 
         // O escopo da rotina nao consome o contador dos
         // escopos internos numerados.
         scopeStack_.push_back(routine.scope);
-
         currentRoutine_ = routine.name;
 
         consume(
             t_ABRE_PARENTESE,
-            "Parenteses de abertura esperado no procedimento."
+            "Parenteses de abertura esperado na rotina."
             );
 
         if (!check(t_FECHA_PARENTESE))
@@ -989,38 +866,66 @@ private:
 
         consume(
             t_FECHA_PARENTESE,
-            "Parenteses de fechamento esperado no procedimento."
+            "Parenteses de fechamento esperado na rotina."
             );
 
-        if (routine.parameters.size() !=
-            known.parameters.size())
+        if (routine.parameters.size() != known.parameters.size())
         {
             throw CodegenError(
                 "Quantidade de parametros diverge da assinatura "
-                "do procedimento '" + routine.name + "'.",
+                "da sub-rotina '" + routine.name + "'.",
                 identifier.position
                 );
         }
 
-        consume(
-            t_INICIO,
-            "Palavra 'inicio' esperada no procedimento."
-            );
+        consume(t_INICIO, "Palavra 'inicio' esperada na rotina.");
 
         parseStatementList(routine.statements);
 
-        consume(
-            t_FIMPROCEDIMENTO,
-            "Palavra 'fimprocedimento' esperada."
-            );
+        if (isFunction)
+        {
+            consume(
+                t_RETORNE,
+                "Comando 'retorne' esperado na funcao '" +
+                    routine.name + "'."
+                );
+
+            try
+            {
+                routine.returnExpression = parseExpression(1);
+
+                consume(
+                    t_PONTO_VIRGULA,
+                    "Operacao sem suporte ou ponto e virgula "
+                    "ausente apos o retorno."
+                    );
+            }
+            catch (const CodegenError &error)
+            {
+                throw CodegenError(
+                    "Retorno da funcao '" + routine.name +
+                        "': " + error.what(),
+                    error.position() >= 0
+                        ? error.position()
+                        : identifier.position
+                    );
+            }
+
+            consume(t_FIMFUNCAO, "Palavra 'fimfuncao' esperada.");
+        }
+        else
+        {
+            consume(
+                t_FIMPROCEDIMENTO,
+                "Palavra 'fimprocedimento' esperada."
+                );
+        }
 
         currentRoutine_.clear();
 
         leaveScope();
 
-        program_.routines.push_back(
-            std::move(routine)
-            );
+        program_.routines.push_back(std::move(routine));
     }
 
     void parseFormalParameter(
@@ -1032,7 +937,7 @@ private:
         {
             fail(
                 "A geracao BIP suporta apenas parametros "
-                "escalares inteiros no procedimento '" +
+                "escalares inteiros na sub-rotina '" +
                 routine.name + "'."
                 );
         }
@@ -1044,8 +949,7 @@ private:
             "Identificador esperado no parametro."
             );
 
-        const std::size_t index =
-            routine.parameters.size();
+        const std::size_t index = routine.parameters.size();
 
         if (index >= known.parameters.size())
         {
@@ -1056,8 +960,7 @@ private:
                 );
         }
 
-        const SymbolTableEntry &entry =
-            *known.parameters[index];
+        const SymbolTableEntry &entry = *known.parameters[index];
 
         if (check(t_ABRE_COLCHETE) ||
             entry.vectorSize.has_value())
@@ -1076,30 +979,25 @@ private:
             entry.parameterPosition.value_or(0) != index + 1)
         {
             throw CodegenError(
-                "Parametro '" +
-                    identifier.lexeme +
+                "Parametro '" + identifier.lexeme +
                     "' diverge da tabela de simbolos.",
                 identifier.position
                 );
         }
 
-        const KnownSymbol &symbol =
-            requireSymbol(identifier);
+        const KnownSymbol &symbol = requireSymbol(identifier);
 
         if (!symbol.isParameter ||
             symbol.isVector ||
             symbol.parameterPosition.value_or(0) != index + 1)
         {
             throw CodegenError(
-                "Parametro formal invalido: " +
-                    identifier.lexeme,
+                "Parametro formal invalido: " + identifier.lexeme,
                 identifier.position
                 );
         }
 
-        if (!declaredNames_.insert(
-                               symbol.assemblyName
-                               ).second)
+        if (!declaredNames_.insert(symbol.assemblyName).second)
         {
             throw CodegenError(
                 "Memoria de parametro duplicada: " +
@@ -1110,11 +1008,7 @@ private:
 
         // Cada parametro possui uma celula independente.
         program_.declarations.push_back(
-            {
-                symbol.assemblyName,
-                1,
-                false
-            }
+            {symbol.assemblyName, 1, false}
             );
 
         FormalParameter parameter;
@@ -1123,36 +1017,37 @@ private:
         parameter.assemblyName = symbol.assemblyName;
         parameter.type = entry.type;
         parameter.scope = entry.scope;
-        parameter.position =
-            entry.parameterPosition.value();
+        parameter.position = entry.parameterPosition.value();
 
-        routine.parameters.push_back(
-            std::move(parameter)
-            );
+        routine.parameters.push_back(std::move(parameter));
     }
 
     // ========================================================
-    // M3.2 - CHAMADAS DE PROCEDIMENTOS
+    // M3.2 - CHAMADAS COMO COMANDOS E EXPRESSOES
     // ========================================================
 
-    void parseCall(
-        std::vector<Statement> &statements
+    std::vector<ExpressionPtr> parseCallArguments(
+        const SourceToken &identifier,
+        bool asValue
         )
     {
-        const SourceToken identifier = consume(
-            t_IDENTIFICADOR,
-            "Identificador esperado na chamada."
-            );
+        const KnownRoutine &routine = requireRoutine(identifier);
 
-        const KnownRoutine &routine =
-            requireRoutine(identifier);
-
-        if (routine.type != "void")
+        if (asValue && routine.type == "void")
         {
             throw CodegenError(
-                "Chamada de funcao ainda nao suportada "
-                "pelo gerador BIP: " +
-                    identifier.lexeme,
+                "O procedimento '" + identifier.lexeme +
+                    "' nao retorna valor e nao pode ser "
+                    "utilizado em uma expressao.",
+                identifier.position
+                );
+        }
+
+        if (routine.type != "void" && routine.type != "inteiro")
+        {
+            throw CodegenError(
+                "Tipo de retorno sem suporte BIP na funcao '" +
+                    identifier.lexeme + "': " + routine.type + ".",
                 identifier.position
                 );
         }
@@ -1161,44 +1056,38 @@ private:
         {
             throw CodegenError(
                 "Recursao nao suportada com armazenamento "
-                "estatico de parametros: " +
-                    identifier.lexeme,
+                "estatico de parametros: " + identifier.lexeme,
                 identifier.position
                 );
         }
-
-        // Chamadas entre rotinas continuam fora
-        // do escopo desta etapa.
-        if (!currentRoutine_.empty())
-        {
-            throw CodegenError(
-                "Chamadas entre sub-rotinas ainda nao "
-                "sao suportadas pelo gerador BIP: " +
-                    currentRoutine_ + " -> " +
-                    identifier.lexeme,
-                identifier.position
-                );
-        }
-
-        Statement statement;
-
-        statement.kind = StatementKind::Call;
-        statement.routineName = identifier.lexeme;
-        statement.position = identifier.position;
 
         consume(
             t_ABRE_PARENTESE,
             "Parenteses de abertura esperado na chamada."
             );
 
-        // Cada argumento e uma expressao completa.
+        std::vector<ExpressionPtr> arguments;
+
         if (!check(t_FECHA_PARENTESE))
         {
             for (;;)
             {
-                statement.arguments.push_back(
-                    parseExpression(1)
-                    );
+                try
+                {
+                    arguments.push_back(parseExpression(1));
+                }
+                catch (const CodegenError &error)
+                {
+                    throw CodegenError(
+                        "Argumento " +
+                            std::to_string(arguments.size() + 1) +
+                            " da sub-rotina '" + identifier.lexeme +
+                            "': " + error.what(),
+                        error.position() >= 0
+                            ? error.position()
+                            : identifier.position
+                        );
+                }
 
                 if (!check(t_VIRGULA))
                 {
@@ -1212,57 +1101,82 @@ private:
         consume(
             t_FECHA_PARENTESE,
             "Operacao de argumento sem suporte ou "
-            "parenteses de fechamento ausente."
+            "parenteses de fechamento ausente na chamada de '" +
+                identifier.lexeme + "'."
             );
 
-        consume(
-            t_PONTO_VIRGULA,
-            "Ponto e virgula esperado apos a chamada."
-            );
-
-        if (statement.arguments.size() !=
-            routine.parameters.size())
+        if (arguments.size() != routine.parameters.size())
         {
+            const std::string description =
+                routine.type == "void"
+                    ? "O procedimento '"
+                    : "A funcao '";
+
             throw CodegenError(
-                "O procedimento '" +
-                    identifier.lexeme +
+                description + identifier.lexeme +
                     "' esperava " +
                     std::to_string(routine.parameters.size()) +
-                    " argumentos, mas recebeu " +
-                    std::to_string(statement.arguments.size()) +
-                    ".",
+                    " parametros, mas recebeu " +
+                    std::to_string(arguments.size()) + ".",
                 identifier.position
                 );
         }
 
-        for (const SymbolTableEntry *parameter :
-             routine.parameters)
+        for (const SymbolTableEntry *parameter : routine.parameters)
         {
             if (parameter->type != "inteiro" ||
                 parameter->vectorSize.has_value())
             {
                 throw CodegenError(
                     "Parametro sem suporte na chamada de '" +
-                        identifier.lexeme +
-                        "': " +
-                        parameter->name,
+                        identifier.lexeme + "': " + parameter->name,
                     identifier.position
                     );
             }
         }
 
-        statements.push_back(
-            std::move(statement)
+        return arguments;
+    }
+
+    void parseCall(std::vector<Statement> &statements)
+    {
+        const SourceToken identifier = consume(
+            t_IDENTIFICADOR,
+            "Identificador esperado na chamada."
             );
+
+        Statement statement;
+
+        statement.kind = StatementKind::Call;
+        statement.routineName = identifier.lexeme;
+        statement.position = identifier.position;
+        statement.arguments = parseCallArguments(identifier, false);
+
+        consume(
+            t_PONTO_VIRGULA,
+            "Ponto e virgula esperado apos a chamada."
+            );
+
+        statements.push_back(std::move(statement));
+    }
+
+    ExpressionPtr parseFunctionCall()
+    {
+        const SourceToken identifier = consume(
+            t_IDENTIFICADOR,
+            "Nome da funcao esperado."
+            );
+
+        auto arguments = parseCallArguments(identifier, true);
+
+        return makeFunctionCall(identifier, std::move(arguments));
     }
 
     // ========================================================
     // COMANDOS
     // ========================================================
 
-    void parseStatementList(
-        std::vector<Statement> &statements
-        )
+    void parseStatementList(std::vector<Statement> &statements)
     {
         while (!check(t_FIM) &&
                !check(t_FIMSE) &&
@@ -1270,13 +1184,13 @@ private:
                !check(t_FIMENQUANTO) &&
                !check(t_FIMPARA) &&
                !check(t_ATE) &&
-               !check(t_FIMPROCEDIMENTO))
+               !check(t_FIMPROCEDIMENTO) &&
+               !check(t_FIMFUNCAO) &&
+               !check(t_RETORNE))
         {
             if (check(DOLLAR))
             {
-                fail(
-                    "Fim inesperado da lista de comandos."
-                    );
+                fail("Fim inesperado da lista de comandos.");
             }
 
             if (check(t_INTEIRO))
@@ -1285,8 +1199,6 @@ private:
             }
             else if (check(t_IDENTIFICADOR))
             {
-                // IDENTIFICADOR '(' inicia chamada.
-                // IDENTIFICADOR RECEBE ou '[' inicia atribuicao.
                 if (checkNext(t_ABRE_PARENTESE))
                 {
                     parseCall(statements);
@@ -1324,9 +1236,7 @@ private:
             {
                 fail(
                     "Comando ou declaracao sem suporte "
-                    "no gerador BIP: '" +
-                    current().lexeme +
-                    "'."
+                    "no gerador BIP: '" + current().lexeme + "'."
                     );
             }
         }
@@ -1334,10 +1244,7 @@ private:
 
     void parseDeclaration()
     {
-        consume(
-            t_INTEIRO,
-            "Tipo inteiro esperado."
-            );
+        consume(t_INTEIRO, "Tipo inteiro esperado.");
 
         do
         {
@@ -1346,8 +1253,7 @@ private:
                 "Identificador esperado na declaracao."
                 );
 
-            const KnownSymbol &symbol =
-                requireSymbol(identifier);
+            const KnownSymbol &symbol = requireSymbol(identifier);
 
             bool isVector = false;
             std::size_t size = 1;
@@ -1364,11 +1270,8 @@ private:
                         );
                 }
 
-                const SourceToken sizeToken =
-                    advance();
-
-                const int parsedSize =
-                    parseInteger(sizeToken);
+                const SourceToken sizeToken = advance();
+                const int parsedSize = parseInteger(sizeToken);
 
                 if (parsedSize <= 0)
                 {
@@ -1378,9 +1281,7 @@ private:
                         );
                 }
 
-                size =
-                    static_cast<std::size_t>(parsedSize);
-
+                size = static_cast<std::size_t>(parsedSize);
                 isVector = true;
 
                 consume(
@@ -1389,20 +1290,16 @@ private:
                     );
             }
 
-            if (isVector != symbol.isVector ||
-                size != symbol.size)
+            if (isVector != symbol.isVector || size != symbol.size)
             {
                 throw CodegenError(
-                    "Declaracao de '" +
-                        identifier.lexeme +
+                    "Declaracao de '" + identifier.lexeme +
                         "' diverge da tabela de simbolos.",
                     identifier.position
                     );
             }
 
-            if (!declaredNames_.insert(
-                                   symbol.assemblyName
-                                   ).second)
+            if (!declaredNames_.insert(symbol.assemblyName).second)
             {
                 throw CodegenError(
                     "Declaracao duplicada no IR: " +
@@ -1412,11 +1309,7 @@ private:
             }
 
             program_.declarations.push_back(
-                {
-                    symbol.assemblyName,
-                    size,
-                    isVector
-                }
+                {symbol.assemblyName, size, isVector}
                 );
 
             if (!check(t_VIRGULA))
@@ -1441,8 +1334,7 @@ private:
             "Identificador esperado."
             );
 
-        const KnownSymbol &symbol =
-            requireSymbol(identifier);
+        const KnownSymbol &symbol = requireSymbol(identifier);
 
         Target target;
         target.name = symbol.assemblyName;
@@ -1467,23 +1359,18 @@ private:
                 "Colchete de fechamento esperado."
                 );
 
-            const auto literal =
-                literalIndexValue(target.index);
+            const auto literal = literalIndexValue(target.index);
 
             if (literal.has_value())
             {
-                const long long value =
-                    literal.value();
+                const long long value = literal.value();
 
                 if (value < 0 ||
-                    static_cast<std::size_t>(value) >=
-                        symbol.size)
+                    static_cast<std::size_t>(value) >= symbol.size)
                 {
                     throw CodegenError(
                         "Indice literal fora dos limites "
-                        "do vetor '" +
-                            identifier.lexeme +
-                            "'.",
+                        "do vetor '" + identifier.lexeme + "'.",
                         identifier.position
                         );
                 }
@@ -1492,8 +1379,7 @@ private:
         else if (symbol.isVector)
         {
             throw CodegenError(
-                "Acesso ao vetor '" +
-                    identifier.lexeme +
+                "Acesso ao vetor '" + identifier.lexeme +
                     "' exige um indice.",
                 identifier.position
                 );
@@ -1502,8 +1388,6 @@ private:
         return target;
     }
 
-    // O cabecalho de PARA usa atribuicoes sem
-    // ponto e virgula, conforme a gramatica v2.0.3.
     Statement parseControlOperation()
     {
         Target target = parseTarget();
@@ -1529,19 +1413,13 @@ private:
         return statement;
     }
 
-    void parseAssignment(
-        std::vector<Statement> &statements
-        )
+    void parseAssignment(std::vector<Statement> &statements)
     {
         Target target = parseTarget();
 
-        consume(
-            t_RECEBE,
-            "Operador 'recebe' esperado."
-            );
+        consume(t_RECEBE, "Operador 'recebe' esperado.");
 
-        ExpressionPtr expression =
-            parseExpression(1);
+        ExpressionPtr expression = parseExpression(1);
 
         consume(
             t_PONTO_VIRGULA,
@@ -1556,19 +1434,12 @@ private:
         statement.destinationIndex = std::move(target.index);
         statement.expression = std::move(expression);
 
-        statements.push_back(
-            std::move(statement)
-            );
+        statements.push_back(std::move(statement));
     }
 
-    void parseInput(
-        std::vector<Statement> &statements
-        )
+    void parseInput(std::vector<Statement> &statements)
     {
-        consume(
-            t_LEIA,
-            "Palavra 'leia' esperada."
-            );
+        consume(t_LEIA, "Palavra 'leia' esperada.");
 
         consume(
             t_ABRE_PARENTESE,
@@ -1593,19 +1464,12 @@ private:
         statement.destination = std::move(target.name);
         statement.destinationIndex = std::move(target.index);
 
-        statements.push_back(
-            std::move(statement)
-            );
+        statements.push_back(std::move(statement));
     }
 
-    void parseOutput(
-        std::vector<Statement> &statements
-        )
+    void parseOutput(std::vector<Statement> &statements)
     {
-        consume(
-            t_MOSTRE,
-            "Palavra 'mostre' esperada."
-            );
+        consume(t_MOSTRE, "Palavra 'mostre' esperada.");
 
         consume(
             t_ABRE_PARENTESE,
@@ -1617,10 +1481,7 @@ private:
         if (isIntegerLiteral(current().id))
         {
             const SourceToken token = advance();
-
-            expression = makeLiteral(
-                parseInteger(token)
-                );
+            expression = makeLiteral(parseInteger(token));
         }
         else if (check(t_IDENTIFICADOR))
         {
@@ -1629,14 +1490,12 @@ private:
             if (target.index)
             {
                 expression = makeVectorElement(
-                    target.name,
-                    std::move(target.index)
+                    target.name, std::move(target.index)
                     );
             }
             else
             {
-                expression =
-                    makeVariable(target.name);
+                expression = makeVariable(target.name);
             }
         }
         else
@@ -1662,67 +1521,42 @@ private:
         statement.kind = StatementKind::Output;
         statement.expression = std::move(expression);
 
-        statements.push_back(
-            std::move(statement)
-            );
+        statements.push_back(std::move(statement));
     }
 
-    void parseConditional(
-        std::vector<Statement> &statements
-        )
+    void parseConditional(std::vector<Statement> &statements)
     {
-        consume(
-            t_SE,
-            "Palavra 'se' esperada."
-            );
+        consume(t_SE, "Palavra 'se' esperada.");
 
         Statement statement;
 
         statement.kind = StatementKind::Conditional;
         statement.expression = parseExpression(1);
 
-        consume(
-            t_ENTAO,
-            "Palavra 'entao' esperada."
-            );
+        consume(t_ENTAO, "Palavra 'entao' esperada.");
 
         enterScope("entao");
-
         parseStatementList(statement.thenStatements);
-
         leaveScope();
 
         if (check(t_SENAO))
         {
             advance();
-
             statement.hasElse = true;
 
             enterScope("senao");
-
             parseStatementList(statement.elseStatements);
-
             leaveScope();
         }
 
-        consume(
-            t_FIMSE,
-            "Palavra 'fimse' esperada."
-            );
+        consume(t_FIMSE, "Palavra 'fimse' esperada.");
 
-        statements.push_back(
-            std::move(statement)
-            );
+        statements.push_back(std::move(statement));
     }
 
-    void parseWhile(
-        std::vector<Statement> &statements
-        )
+    void parseWhile(std::vector<Statement> &statements)
     {
-        consume(
-            t_ENQUANTO,
-            "Palavra 'enquanto' esperada."
-            );
+        consume(t_ENQUANTO, "Palavra 'enquanto' esperada.");
 
         Statement statement;
 
@@ -1734,12 +1568,8 @@ private:
             "Palavra 'faca' esperada no laco enquanto."
             );
 
-        // A acao semantica #46 entra no escopo
-        // identificado pelo lexema 'faca'.
         enterScope("faca");
-
         parseStatementList(statement.loopStatements);
-
         leaveScope();
 
         consume(
@@ -1747,21 +1577,13 @@ private:
             "Palavra 'fimenquanto' esperada."
             );
 
-        statements.push_back(
-            std::move(statement)
-            );
+        statements.push_back(std::move(statement));
     }
 
-    void parseFor(
-        std::vector<Statement> &statements
-        )
+    void parseFor(std::vector<Statement> &statements)
     {
-        consume(
-            t_PARA,
-            "Palavra 'para' esperada."
-            );
+        consume(t_PARA, "Palavra 'para' esperada.");
 
-        // A acao semantica #46 cria o escopo "para".
         enterScope("para");
 
         Statement statement;
@@ -1771,52 +1593,30 @@ private:
             parseControlOperation()
             );
 
-        consume(
-            t_ATE,
-            "Palavra 'ate' esperada no laco para."
-            );
+        consume(t_ATE, "Palavra 'ate' esperada no laco para.");
 
-        statement.expression =
-            parseExpression(1);
+        statement.expression = parseExpression(1);
 
-        consume(
-            t_PASSO,
-            "Palavra 'passo' esperada no laco para."
-            );
+        consume(t_PASSO, "Palavra 'passo' esperada no laco para.");
 
-        // Executa depois do corpo, apesar da posicao
-        // desta operacao no codigo-fonte.
         statement.postStatements.push_back(
             parseControlOperation()
             );
 
-        consume(
-            t_FACA,
-            "Palavra 'faca' esperada no laco para."
-            );
+        consume(t_FACA, "Palavra 'faca' esperada no laco para.");
 
         parseStatementList(statement.loopStatements);
 
         leaveScope();
 
-        consume(
-            t_FIMPARA,
-            "Palavra 'fimpara' esperada."
-            );
+        consume(t_FIMPARA, "Palavra 'fimpara' esperada.");
 
-        statements.push_back(
-            std::move(statement)
-            );
+        statements.push_back(std::move(statement));
     }
 
-    void parseRepeatUntil(
-        std::vector<Statement> &statements
-        )
+    void parseRepeatUntil(std::vector<Statement> &statements)
     {
-        consume(
-            t_FACA,
-            "Palavra 'faca' esperada."
-            );
+        consume(t_FACA, "Palavra 'faca' esperada.");
 
         Statement statement;
         statement.kind = StatementKind::RepeatUntil;
@@ -1825,12 +1625,8 @@ private:
 
         parseStatementList(statement.loopStatements);
 
-        consume(
-            t_ATE,
-            "Palavra 'ate' esperada no laco faca."
-            );
+        consume(t_ATE, "Palavra 'ate' esperada no laco faca.");
 
-        // A condicao pertence ao escopo do corpo.
         statement.expression = parseExpression(1);
 
         leaveScope();
@@ -1840,39 +1636,30 @@ private:
             "Ponto e virgula esperado apos o laco faca."
             );
 
-        statements.push_back(
-            std::move(statement)
-            );
+        statements.push_back(std::move(statement));
     }
 
     // ========================================================
     // EXPRESSOES
     // ========================================================
 
-    ExpressionPtr parseExpression(
-        int minPrecedence
-        )
+    ExpressionPtr parseExpression(int minPrecedence)
     {
         ExpressionPtr left = parseUnary();
 
         while (true)
         {
-            const int level =
-                precedence(current().id);
+            const int level = precedence(current().id);
 
             if (level < minPrecedence)
             {
                 break;
             }
 
-            const TokenId tokenId =
-                advance().id;
+            const TokenId tokenId = advance().id;
+            const Operation operation = binaryOperation(tokenId);
 
-            const Operation operation =
-                binaryOperation(tokenId);
-
-            ExpressionPtr right =
-                parseExpression(level + 1);
+            ExpressionPtr right = parseExpression(level + 1);
 
             left = makeBinary(
                 operation,
@@ -1889,31 +1676,19 @@ private:
         if (check(t_MENOS))
         {
             advance();
-
-            return makeUnary(
-                Operation::Negate,
-                parseUnary()
-                );
+            return makeUnary(Operation::Negate, parseUnary());
         }
 
         if (check(t_NAO_BIT_BIT))
         {
             advance();
-
-            return makeUnary(
-                Operation::BitwiseNot,
-                parseUnary()
-                );
+            return makeUnary(Operation::BitwiseNot, parseUnary());
         }
 
         if (check(t_NAO_LOGICO))
         {
             advance();
-
-            return makeUnary(
-                Operation::LogicalNot,
-                parseUnary()
-                );
+            return makeUnary(Operation::LogicalNot, parseUnary());
         }
 
         return parsePrimary();
@@ -1925,8 +1700,7 @@ private:
         {
             advance();
 
-            ExpressionPtr expression =
-                parseExpression(1);
+            ExpressionPtr expression = parseExpression(1);
 
             consume(
                 t_FECHA_PARENTESE,
@@ -1950,12 +1724,8 @@ private:
 
         if (isIntegerLiteral(current().id))
         {
-            const SourceToken token =
-                advance();
-
-            return makeLiteral(
-                parseInteger(token)
-                );
+            const SourceToken token = advance();
+            return makeLiteral(parseInteger(token));
         }
 
         if (check(t_IDENTIFICADOR))
@@ -1964,11 +1734,7 @@ private:
             // o identificador como uma variavel.
             if (checkNext(t_ABRE_PARENTESE))
             {
-                fail(
-                    "Chamada de funcao sem suporte "
-                    "em expressao BIP: " +
-                    current().lexeme
-                    );
+                return parseFunctionCall();
             }
 
             Target target = parseTarget();
@@ -1976,8 +1742,7 @@ private:
             if (target.index)
             {
                 return makeVectorElement(
-                    target.name,
-                    std::move(target.index)
+                    target.name, std::move(target.index)
                     );
             }
 
@@ -1986,8 +1751,7 @@ private:
 
         fail(
             "Operando sem suporte no gerador BIP: '" +
-            current().lexeme +
-            "'."
+            current().lexeme + "'."
             );
     }
 
@@ -2001,23 +1765,13 @@ private:
         std::unordered_map<std::string, KnownSymbol>
         > symbols_;
 
-    std::unordered_map<
-        std::string,
-        KnownRoutine
-        > routines_;
+    std::unordered_map<std::string, KnownRoutine> routines_;
 
-    std::unordered_set<std::string>
-        definedRoutines_;
+    std::unordered_set<std::string> definedRoutines_;
+    std::unordered_set<std::string> reservedAssemblyNames_;
+    std::unordered_set<std::string> declaredNames_;
 
-    std::unordered_set<std::string>
-        reservedAssemblyNames_;
-
-    std::unordered_set<std::string>
-        declaredNames_;
-
-    std::vector<std::string> scopeStack_ = {
-        "global"
-    };
+    std::vector<std::string> scopeStack_ = {"global"};
 
     std::string currentRoutine_;
 
@@ -2046,9 +1800,7 @@ Program BipIrBuilder::build(
 
     for (;;)
     {
-        std::unique_ptr<Token> token(
-            lexer.nextToken()
-            );
+        std::unique_ptr<Token> token(lexer.nextToken());
 
         if (!token)
         {
@@ -2072,10 +1824,7 @@ Program BipIrBuilder::build(
         }
         );
 
-    Parser parser(
-        std::move(tokens),
-        analysis
-        );
+    Parser parser(std::move(tokens), analysis);
 
     return parser.parse();
 }

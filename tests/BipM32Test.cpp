@@ -18,10 +18,7 @@
 namespace
 {
 
-void require(
-    bool condition,
-    const std::string &message
-    )
+void require(bool condition, const std::string &message)
 {
     if (!condition)
     {
@@ -42,21 +39,16 @@ void requireContains(
 
 std::string trim(const std::string &text)
 {
-    const auto first =
-        text.find_first_not_of(" \t\r\n");
+    const auto first = text.find_first_not_of(" \t\r\n");
 
     if (first == std::string::npos)
     {
         return {};
     }
 
-    const auto last =
-        text.find_last_not_of(" \t\r\n");
+    const auto last = text.find_last_not_of(" \t\r\n");
 
-    return text.substr(
-        first,
-        last - first + 1
-        );
+    return text.substr(first, last - first + 1);
 }
 
 std::string normalizedName(std::string name)
@@ -89,9 +81,7 @@ int word16(int value)
     return static_cast<int>(bits);
 }
 
-std::string formatValues(
-    const std::vector<int> &values
-    )
+std::string formatValues(const std::vector<int> &values)
 {
     std::ostringstream output;
 
@@ -129,15 +119,10 @@ struct SimulationResult
 
     std::size_t calls = 0;
     std::size_t returns = 0;
+    std::size_t maximumCallDepth = 0;
 };
 
-// ============================================================
-// SIMULADOR DO SUBCONJUNTO BIP UTILIZADO NOS TESTES M3.2
-// ============================================================
-
-SimulationResult simulate(
-    const std::string &assembly
-    )
+SimulationResult simulate(const std::string &assembly)
 {
     SimulationResult result;
 
@@ -151,6 +136,7 @@ SimulationResult simulate(
     std::unordered_set<std::string> allNames;
 
     std::istringstream input(assembly);
+
     std::string line;
 
     enum class Section
@@ -179,6 +165,7 @@ SimulationResult simulate(
                 );
 
             section = Section::Data;
+
             continue;
         }
 
@@ -190,13 +177,13 @@ SimulationResult simulate(
                 );
 
             section = Section::Text;
+
             continue;
         }
 
         if (section == Section::Data)
         {
-            const auto separator =
-                line.find(':');
+            const auto separator = line.find(':');
 
             require(
                 separator != std::string::npos,
@@ -206,15 +193,10 @@ SimulationResult simulate(
             const std::string name =
                 trim(line.substr(0, separator));
 
-            require(
-                !name.empty(),
-                "Nome de memoria vazio."
-                );
+            require(!name.empty(), "Nome de memoria vazio.");
 
             require(
-                allNames.insert(
-                            normalizedName(name)
-                            ).second,
+                allNames.insert(normalizedName(name)).second,
                 "Nome duplicado no Assembly: " + name
                 );
 
@@ -223,6 +205,7 @@ SimulationResult simulate(
                 );
 
             std::vector<int> cells;
+
             std::string value;
 
             while (std::getline(values, value, ','))
@@ -237,10 +220,7 @@ SimulationResult simulate(
                 "Declaracao sem celulas: " + name
                 );
 
-            result.memory.emplace(
-                name,
-                std::move(cells)
-                );
+            result.memory.emplace(name, std::move(cells));
 
             continue;
         }
@@ -253,21 +233,14 @@ SimulationResult simulate(
         if (line.back() == ':')
         {
             const std::string name =
-                trim(
-                    line.substr(0, line.size() - 1)
-                    );
+                trim(line.substr(0, line.size() - 1));
 
             require(
-                allNames.insert(
-                            normalizedName(name)
-                            ).second,
+                allNames.insert(normalizedName(name)).second,
                 "Rotulo duplicado: " + name
                 );
 
-            labels.emplace(
-                name,
-                instructions.size()
-                );
+            labels.emplace(name, instructions.size());
 
             continue;
         }
@@ -292,9 +265,7 @@ SimulationResult simulate(
             "Operandos excedentes: " + line
             );
 
-        instructions.push_back(
-            std::move(instruction)
-            );
+        instructions.push_back(std::move(instruction));
     }
 
     require(
@@ -327,8 +298,6 @@ SimulationResult simulate(
     int acc = 0;
     int indexRegister = 0;
 
-    // A execucao inicia na primeira instrucao da
-    // secao .text, antes do rotulo _PRINCIPAL.
     std::size_t pc = 0;
 
     std::vector<std::size_t> returnStack;
@@ -336,8 +305,7 @@ SimulationResult simulate(
     const auto jumpTarget =
         [&](const std::string &name) -> std::size_t
     {
-        const auto found =
-            labels.find(name);
+        const auto found = labels.find(name);
 
         require(
             found != labels.end(),
@@ -355,8 +323,7 @@ SimulationResult simulate(
     const auto scalar =
         [&](const std::string &name) -> int &
     {
-        const auto found =
-            result.memory.find(name);
+        const auto found = result.memory.find(name);
 
         require(
             found != result.memory.end(),
@@ -374,8 +341,7 @@ SimulationResult simulate(
     const auto vectorCell =
         [&](const std::string &name) -> int &
     {
-        const auto found =
-            result.memory.find(name);
+        const auto found = result.memory.find(name);
 
         require(
             found != result.memory.end(),
@@ -400,8 +366,7 @@ SimulationResult simulate(
         const int value = std::stoi(operand);
 
         require(
-            value >= -1024 &&
-                value <= 1023,
+            value >= -1024 && value <= 1023,
             "Imediato fora dos limites BIP."
             );
 
@@ -410,23 +375,17 @@ SimulationResult simulate(
 
     constexpr std::size_t MAX_STEPS = 100000;
 
-    for (std::size_t step = 0;
-         step < MAX_STEPS;
-         ++step)
+    for (std::size_t step = 0; step < MAX_STEPS; ++step)
     {
         require(
             pc < instructions.size(),
             "Contador de programa fora das instrucoes."
             );
 
-        const Instruction &instruction =
-            instructions[pc++];
+        const Instruction &instruction = instructions[pc++];
 
-        const std::string &op =
-            instruction.opcode;
-
-        const std::string &arg =
-            instruction.operand;
+        const std::string &op = instruction.opcode;
+        const std::string &arg = instruction.operand;
 
         if (op == "LDI")
         {
@@ -510,54 +469,40 @@ SimulationResult simulate(
         else if (op == "BEQ")
         {
             if (acc == 0)
-            {
                 pc = jumpTarget(arg);
-            }
         }
         else if (op == "BNE")
         {
             if (acc != 0)
-            {
                 pc = jumpTarget(arg);
-            }
         }
         else if (op == "BGT")
         {
             if (acc > 0)
-            {
                 pc = jumpTarget(arg);
-            }
         }
         else if (op == "BGE")
         {
             if (acc >= 0)
-            {
                 pc = jumpTarget(arg);
-            }
         }
         else if (op == "BLT")
         {
             if (acc < 0)
-            {
                 pc = jumpTarget(arg);
-            }
         }
         else if (op == "BLE")
         {
             if (acc <= 0)
-            {
                 pc = jumpTarget(arg);
-            }
         }
         else if (op == "CALL")
         {
-            // Limite conservador adotado nesta etapa.
-            require(
-                returnStack.empty(),
-                "Chamada aninhada nao suportada pelo teste."
-                );
-
             returnStack.push_back(pc);
+            result.maximumCallDepth = std::max(
+                result.maximumCallDepth,
+                returnStack.size()
+                );
 
             ++result.calls;
 
@@ -565,16 +510,14 @@ SimulationResult simulate(
         }
         else if (op == "RETURN")
         {
-            require(
-                arg == "0",
-                "Operando de RETURN invalido."
-                );
+            require(arg == "0", "Operando de RETURN invalido.");
 
             require(
                 !returnStack.empty(),
                 "RETURN sem CALL correspondente."
                 );
 
+            // RETURN preserva o valor existente no ACC.
             pc = returnStack.back();
 
             returnStack.pop_back();
@@ -583,10 +526,7 @@ SimulationResult simulate(
         }
         else if (op == "HLT")
         {
-            require(
-                arg == "0",
-                "Operando de HLT invalido."
-                );
+            require(arg == "0", "Operando de HLT invalido.");
 
             require(
                 returnStack.empty(),
@@ -621,13 +561,11 @@ AnalysisResult compileSuccessfully(
 {
     const CompilerService compiler;
 
-    const AnalysisResult result =
-        compiler.compile(source);
+    const AnalysisResult result = compiler.compile(source);
 
     require(
         result.success,
-        testName + ": compilacao falhou: " +
-            result.message
+        testName + ": compilacao falhou: " + result.message
         );
 
     require(
@@ -647,7 +585,8 @@ void expectOutput(
     const std::string &source,
     const std::vector<int> &expected,
     std::size_t expectedCalls,
-    const std::string &testName
+    const std::string &testName,
+    std::size_t minimumCallDepth = 0
     )
 {
     const AnalysisResult result =
@@ -672,6 +611,11 @@ void expectOutput(
         simulation.returns == expectedCalls,
         testName + ": quantidade de RETURN incorreta."
         );
+
+    require(
+        simulation.maximumCallDepth >= minimumCallDepth,
+        testName + ": profundidade de CALL insuficiente."
+        );
 }
 
 void expectFailure(
@@ -682,8 +626,7 @@ void expectFailure(
 {
     const CompilerService compiler;
 
-    const AnalysisResult result =
-        compiler.compile(source);
+    const AnalysisResult result = compiler.compile(source);
 
     require(
         !result.success,
@@ -712,19 +655,17 @@ void expectFailure(
 }
 
 // ============================================================
-// TESTES FUNCIONAIS M3.2
+// TESTES DE PROCEDIMENTOS E PARAMETROS POR COPIA
 // ============================================================
 
 void testProcedureWithoutArguments()
 {
     expectOutput(
         R"(programa semParametros
-
 procedimento exibir()
 inicio
 mostre(7);
 fimprocedimento
-
 inicio
 mostre(1);
 exibir();
@@ -740,12 +681,10 @@ void testProcedureWithOneArgument()
 {
     expectOutput(
         R"(programa exemplo
-
 procedimento exibir(inteiro x)
 inicio
 mostre(x);
 fimprocedimento
-
 inicio
 inteiro numero;
 numero recebe 7;
@@ -759,16 +698,13 @@ fim)",
 
 void testMultipleArguments()
 {
-    // A ordem alfabetica dos nomes difere da assinatura.
     expectOutput(
         R"(programa multiplosParametros
-
 procedimento exibir(inteiro z, inteiro a)
 inicio
 mostre(z);
 mostre(a);
 fimprocedimento
-
 inicio
 exibir(17, 29);
 fim)",
@@ -782,13 +718,11 @@ void testIndependentCopy()
 {
     const std::string source =
         R"(programa copiaIndependente
-
 procedimento alterar(inteiro valor)
 inicio
 valor recebe 20;
 mostre(valor);
 fimprocedimento
-
 inicio
 inteiro numero;
 numero recebe 7;
@@ -797,10 +731,7 @@ mostre(numero);
 fim)";
 
     const AnalysisResult result =
-        compileSuccessfully(
-            source,
-            "Passagem por copia"
-            );
+        compileSuccessfully(source, "Passagem por copia");
 
     const SimulationResult simulation =
         simulate(result.assembly);
@@ -816,8 +747,7 @@ fim)";
         );
 
     require(
-        simulation.calls == 1 &&
-            simulation.returns == 1,
+        simulation.calls == 1 && simulation.returns == 1,
         "Fluxo de chamada invalido."
         );
 }
@@ -826,14 +756,12 @@ void testRepeatedArgument()
 {
     expectOutput(
         R"(programa argumentoRepetido
-
 procedimento alterar(inteiro primeiro, inteiro segundo)
 inicio
 primeiro recebe 30;
 mostre(primeiro);
 mostre(segundo);
 fimprocedimento
-
 inicio
 inteiro numero;
 numero recebe 5;
@@ -850,13 +778,11 @@ void testLiteralsAndVariables()
 {
     expectOutput(
         R"(programa argumentos
-
 procedimento exibir(inteiro x, inteiro y)
 inicio
 mostre(x);
 mostre(y);
 fimprocedimento
-
 inicio
 inteiro numero;
 numero recebe 9;
@@ -873,18 +799,16 @@ void testComplexExpressions()
 {
     expectOutput(
         R"(programa expressoesArgumentos
-
 procedimento exibir(inteiro primeiro, inteiro segundo)
 inicio
 mostre(primeiro);
 mostre(segundo);
 fimprocedimento
-
 inicio
 inteiro valor;
 valor recebe 7;
 exibir(valor mais (3 menos 2),
-       (10 mais 5) menos (valor mais 1));
+(10 mais 5) menos (valor mais 1));
 mostre(valor);
 fim)",
         {8, 7, 7},
@@ -897,24 +821,20 @@ void testVectorArguments()
 {
     expectOutput(
         R"(programa argumentosVetoriais
-
 procedimento exibir(inteiro primeiro, inteiro segundo)
 inicio
 primeiro recebe primeiro mais 10;
 mostre(primeiro);
 mostre(segundo);
 fimprocedimento
-
 inicio
 inteiro valores[3], indice;
 valores[0] recebe 4;
 valores[1] recebe 12;
 valores[2] recebe 20;
 indice recebe 1;
-
 exibir(valores[indice],
-       valores[indice mais 1] menos valores[0]);
-
+valores[indice mais 1] menos valores[0]);
 mostre(valores[1]);
 mostre(valores[2]);
 fim)",
@@ -928,13 +848,11 @@ void testRepeatedCalls()
 {
     expectOutput(
         R"(programa chamadasRepetidas
-
 procedimento exibir(inteiro valor)
 inicio
 valor recebe valor mais 1;
 mostre(valor);
 fimprocedimento
-
 inicio
 exibir(10);
 exibir(20);
@@ -950,21 +868,18 @@ void testLocalVariables()
 {
     expectOutput(
         R"(programa variaveisLocais
-
 procedimento primeiro(inteiro x)
 inicio
 inteiro resultado;
 resultado recebe x mais 1;
 mostre(resultado);
 fimprocedimento
-
 procedimento segundo(inteiro x)
 inicio
 inteiro resultado;
 resultado recebe x mais 10;
 mostre(resultado);
 fimprocedimento
-
 inicio
 inteiro resultado;
 resultado recebe 100;
@@ -982,12 +897,10 @@ void testUnusedRoutine()
 {
     expectOutput(
         R"(programa rotinaNaoChamada
-
 procedimento exibir()
 inicio
 mostre(99);
 fimprocedimento
-
 inicio
 mostre(1);
 fim)",
@@ -1001,28 +914,23 @@ void testNameCollisions()
 {
     expectOutput(
         R"(programa colisoes
-
 procedimento primeira(inteiro temp1)
 inicio
 inteiro R1;
 R1 recebe temp1 mais 1;
 mostre(R1);
 fimprocedimento
-
 procedimento segunda(inteiro temp1)
 inicio
 mostre(temp1);
 fimprocedimento
-
 inicio
 inteiro _ROTINA_1, temp1, R1;
 _ROTINA_1 recebe 10;
 temp1 recebe 20;
 R1 recebe 30;
-
 primeira(_ROTINA_1);
 segunda(temp1);
-
 mostre(_ROTINA_1);
 mostre(temp1);
 mostre(R1);
@@ -1037,27 +945,23 @@ void testCallsInsideControlStructures()
 {
     expectOutput(
         R"(programa chamadaEmLaco
-
 procedimento exibir(inteiro valor)
 inicio
 se valor maiorQue 0 entao
-    inteiro local;
-    local recebe valor mais 10;
-    mostre(local);
+inteiro local;
+local recebe valor mais 10;
+mostre(local);
 senao
-    mostre(0);
+mostre(0);
 fimse
 fimprocedimento
-
 inicio
 inteiro contador;
 contador recebe 0;
-
 enquanto contador menorQue 3 faca
-    exibir(contador);
-    contador recebe contador mais 1;
+exibir(contador);
+contador recebe contador mais 1;
 fimenquanto
-
 mostre(contador);
 fim)",
         {0, 11, 12, 3},
@@ -1070,45 +974,26 @@ void testAssemblyOrder()
 {
     const std::string source =
         R"(programa ordemAssembly
-
 procedimento exibir(inteiro valor)
 inicio
 mostre(valor);
 fimprocedimento
-
 inicio
 exibir(7);
 fim)";
 
     const AnalysisResult result =
-        compileSuccessfully(
-            source,
-            "Ordem do Assembly"
-            );
+        compileSuccessfully(source, "Ordem do Assembly");
 
-    const std::string &assembly =
-        result.assembly;
+    const std::string &assembly = result.assembly;
 
-    const auto textPosition =
-        assembly.find(".text\n");
-
-    const auto jumpPosition =
-        assembly.find("JMP _PRINCIPAL");
-
-    const auto routinePosition =
-        assembly.find("_EXIBIR:");
-
-    const auto returnPosition =
-        assembly.find("RETURN 0");
-
-    const auto principalPosition =
-        assembly.find("_PRINCIPAL:");
-
-    const auto callPosition =
-        assembly.find("CALL _EXIBIR");
-
-    const auto haltPosition =
-        assembly.find("HLT 0");
+    const auto textPosition = assembly.find(".text\n");
+    const auto jumpPosition = assembly.find("JMP _PRINCIPAL");
+    const auto routinePosition = assembly.find("_EXIBIR:");
+    const auto returnPosition = assembly.find("RETURN 0");
+    const auto principalPosition = assembly.find("_PRINCIPAL:");
+    const auto callPosition = assembly.find("CALL _EXIBIR");
+    const auto haltPosition = assembly.find("HLT 0");
 
     require(
         textPosition != std::string::npos &&
@@ -1131,8 +1016,7 @@ fim)";
         "Ordem incorreta das instrucoes de controle."
         );
 
-    const SimulationResult simulation =
-        simulate(assembly);
+    const SimulationResult simulation = simulate(assembly);
 
     require(
         simulation.output == std::vector<int>{7},
@@ -1144,40 +1028,34 @@ void testFormalParameterMetadata()
 {
     const std::string source =
         R"(programa metadados
-
 procedimento exibir(inteiro z, inteiro a)
 inicio
 mostre(z);
 mostre(a);
 fimprocedimento
-
 inicio
 exibir(1, 2);
 fim)";
 
     const CompilerService compiler;
 
-    const AnalysisResult analysis =
-        compiler.analyze(source);
+    const AnalysisResult analysis = compiler.analyze(source);
 
     require(
         analysis.success,
-        "Falha na analise dos parametros: " +
-            analysis.message
+        "Falha na analise dos parametros: " + analysis.message
         );
 
     const bip::BipIrBuilder builder;
 
-    const bip::Program program =
-        builder.build(source, analysis);
+    const bip::Program program = builder.build(source, analysis);
 
     require(
         program.routines.size() == 1,
         "Quantidade incorreta de rotinas no IR."
         );
 
-    const bip::Routine &routine =
-        program.routines.front();
+    const bip::Routine &routine = program.routines.front();
 
     require(
         routine.scope == "global::exibir",
@@ -1219,16 +1097,14 @@ fim)";
     for (const bip::FormalParameter &parameter :
          routine.parameters)
     {
-        const auto found =
-            std::find_if(
-                program.declarations.begin(),
-                program.declarations.end(),
-                [&](const bip::Declaration &declaration)
-                {
-                    return declaration.name ==
-                           parameter.assemblyName;
-                }
-                );
+        const auto found = std::find_if(
+            program.declarations.begin(),
+            program.declarations.end(),
+            [&](const bip::Declaration &declaration)
+            {
+                return declaration.name == parameter.assemblyName;
+            }
+            );
 
         require(
             found != program.declarations.end(),
@@ -1236,8 +1112,7 @@ fim)";
             );
 
         require(
-            found->size == 1 &&
-                !found->isVector,
+            found->size == 1 && !found->isVector,
             "Parametro escalar com declaracao invalida."
             );
     }
@@ -1247,12 +1122,10 @@ void testDeterministicGeneration()
 {
     const std::string source =
         R"(programa determinismo
-
 procedimento exibir(inteiro valor)
 inicio
 mostre(valor);
 fimprocedimento
-
 inicio
 exibir(10);
 exibir(20);
@@ -1260,11 +1133,8 @@ fim)";
 
     const bip::BipCodeGenerator generator;
 
-    const bip::CodegenResult first =
-        generator.generate(source);
-
-    const bip::CodegenResult second =
-        generator.generate(source);
+    const bip::CodegenResult first = generator.generate(source);
+    const bip::CodegenResult second = generator.generate(source);
 
     require(
         first.success && second.success,
@@ -1278,88 +1148,43 @@ fim)";
 }
 
 // ============================================================
-// TESTES DE NOMENCLATURA CONFORME OS SLIDES
+// NOMENCLATURA E COLISOES
 // ============================================================
 
 void testReadableRoutineNames()
 {
     const std::string source =
         R"(programa nomesLegiveis
-
 procedimento exibir(inteiro x)
 inicio
 inteiro resultado;
 resultado recebe x mais 1;
 mostre(resultado);
 fimprocedimento
-
 procedimento dobro(inteiro x)
 inicio
 inteiro resultado;
 resultado recebe x mais x;
 mostre(resultado);
 fimprocedimento
-
 inicio
 exibir(5);
 dobro(7);
 fim)";
 
     const AnalysisResult result =
-        compileSuccessfully(
-            source,
-            "Nomes legiveis de rotinas"
-            );
+        compileSuccessfully(source, "Nomes legiveis de rotinas");
 
-    requireContains(
-        result.assembly,
-        "EXIBIR_x: 0"
-        );
-
-    requireContains(
-        result.assembly,
-        "EXIBIR_resultado: 0"
-        );
-
-    requireContains(
-        result.assembly,
-        "DOBRO_x: 0"
-        );
-
-    requireContains(
-        result.assembly,
-        "DOBRO_resultado: 0"
-        );
-
-    requireContains(
-        result.assembly,
-        "_EXIBIR:"
-        );
-
-    requireContains(
-        result.assembly,
-        "_DOBRO:"
-        );
-
-    requireContains(
-        result.assembly,
-        "CALL _EXIBIR"
-        );
-
-    requireContains(
-        result.assembly,
-        "CALL _DOBRO"
-        );
-
-    requireContains(
-        result.assembly,
-        "STO EXIBIR_x"
-        );
-
-    requireContains(
-        result.assembly,
-        "LD EXIBIR_x"
-        );
+    requireContains(result.assembly, "EXIBIR_x: 0");
+    requireContains(result.assembly, "EXIBIR_resultado: 0");
+    requireContains(result.assembly, "DOBRO_x: 0");
+    requireContains(result.assembly, "DOBRO_resultado: 0");
+    requireContains(result.assembly, "_EXIBIR:");
+    requireContains(result.assembly, "_DOBRO:");
+    requireContains(result.assembly, "CALL _EXIBIR");
+    requireContains(result.assembly, "CALL _DOBRO");
+    requireContains(result.assembly, "STO EXIBIR_x");
+    requireContains(result.assembly, "LD EXIBIR_x");
 
     require(
         result.assembly.find("__bip_local_") ==
@@ -1367,8 +1192,7 @@ fim)";
         "Rotina utiliza nome local generico."
         );
 
-    const SimulationResult simulation =
-        simulate(result.assembly);
+    const SimulationResult simulation = simulate(result.assembly);
 
     require(
         simulation.output == std::vector<int>{6, 14},
@@ -1380,62 +1204,38 @@ void testReadableInternalScopes()
 {
     const std::string source =
         R"(programa escoposLegiveis
-
 procedimento exibir(inteiro x)
 inicio
 inteiro resultado;
 resultado recebe x;
-
 se x maiorQue 0 entao
-    inteiro resultado;
-    resultado recebe 20;
-    mostre(resultado);
+inteiro resultado;
+resultado recebe 20;
+mostre(resultado);
 senao
-    inteiro resultado;
-    resultado recebe 30;
-    mostre(resultado);
+inteiro resultado;
+resultado recebe 30;
+mostre(resultado);
 fimse
-
 mostre(resultado);
 fimprocedimento
-
 inicio
 exibir(5);
 exibir(0);
 fim)";
 
     const AnalysisResult result =
-        compileSuccessfully(
-            source,
-            "Nomes de escopos internos"
-            );
+        compileSuccessfully(source, "Nomes de escopos internos");
 
-    requireContains(
-        result.assembly,
-        "EXIBIR_x: 0"
-        );
+    requireContains(result.assembly, "EXIBIR_x: 0");
+    requireContains(result.assembly, "EXIBIR_resultado: 0");
+    requireContains(result.assembly, "EXIBIR_ENTAO_1_resultado: 0");
+    requireContains(result.assembly, "EXIBIR_SENAO_2_resultado: 0");
 
-    requireContains(
-        result.assembly,
-        "EXIBIR_resultado: 0"
-        );
-
-    requireContains(
-        result.assembly,
-        "EXIBIR_ENTAO_1_resultado: 0"
-        );
-
-    requireContains(
-        result.assembly,
-        "EXIBIR_SENAO_2_resultado: 0"
-        );
-
-    const SimulationResult simulation =
-        simulate(result.assembly);
+    const SimulationResult simulation = simulate(result.assembly);
 
     require(
-        simulation.output ==
-            std::vector<int>{20, 5, 30, 0},
+        simulation.output == std::vector<int>{20, 5, 30, 0},
         "Escopos internos nao preservaram seus valores."
         );
 }
@@ -1444,73 +1244,34 @@ void testReadableNameCollisions()
 {
     const std::string source =
         R"(programa colisaoNomesLegiveis
-
 procedimento exibir(inteiro x)
 inicio
 mostre(x);
 fimprocedimento
-
 inicio
 inteiro exibir_x, _exibir;
-
 exibir_x recebe 100;
 _exibir recebe 200;
-
 exibir(7);
-
 mostre(exibir_x);
 mostre(_exibir);
 fim)";
 
     const AnalysisResult result =
-        compileSuccessfully(
-            source,
-            "Colisao de nomes legiveis"
-            );
+        compileSuccessfully(source, "Colisao de nomes legiveis");
 
-    // Os nomes globais originais devem permanecer.
-    requireContains(
-        result.assembly,
-        "exibir_x: 0"
-        );
+    requireContains(result.assembly, "exibir_x: 0");
+    requireContains(result.assembly, "_exibir: 0");
+    requireContains(result.assembly, "EXIBIR_x_2: 0");
+    requireContains(result.assembly, "_EXIBIR_2:");
+    requireContains(result.assembly, "CALL _EXIBIR_2");
+    requireContains(result.assembly, "STO EXIBIR_x_2");
+    requireContains(result.assembly, "LD EXIBIR_x_2");
 
-    requireContains(
-        result.assembly,
-        "_exibir: 0"
-        );
-
-    // O parametro e o rotulo recebem sufixos.
-    requireContains(
-        result.assembly,
-        "EXIBIR_x_2: 0"
-        );
-
-    requireContains(
-        result.assembly,
-        "_EXIBIR_2:"
-        );
-
-    requireContains(
-        result.assembly,
-        "CALL _EXIBIR_2"
-        );
-
-    requireContains(
-        result.assembly,
-        "STO EXIBIR_x_2"
-        );
-
-    requireContains(
-        result.assembly,
-        "LD EXIBIR_x_2"
-        );
-
-    const SimulationResult simulation =
-        simulate(result.assembly);
+    const SimulationResult simulation = simulate(result.assembly);
 
     require(
-        simulation.output ==
-            std::vector<int>{7, 100, 200},
+        simulation.output == std::vector<int>{7, 100, 200},
         "Colisao alterou os valores originais."
         );
 }
@@ -1519,68 +1280,486 @@ void testReservedPrincipalLabel()
 {
     const std::string source =
         R"(programa rotuloReservado
-
 procedimento principal()
 inicio
 mostre(7);
 fimprocedimento
-
 inicio
 principal();
 mostre(9);
 fim)";
 
     const AnalysisResult result =
-        compileSuccessfully(
-            source,
-            "Protecao do rotulo principal"
-            );
+        compileSuccessfully(source, "Protecao do rotulo principal");
 
-    requireContains(
-        result.assembly,
-        "JMP _PRINCIPAL"
-        );
+    requireContains(result.assembly, "JMP _PRINCIPAL");
+    requireContains(result.assembly, "_PRINCIPAL_2:");
+    requireContains(result.assembly, "CALL _PRINCIPAL_2");
 
-    requireContains(
-        result.assembly,
-        "_PRINCIPAL_2:"
-        );
-
-    requireContains(
-        result.assembly,
-        "CALL _PRINCIPAL_2"
-        );
-
-    const SimulationResult simulation =
-        simulate(result.assembly);
+    const SimulationResult simulation = simulate(result.assembly);
 
     require(
-        simulation.output ==
-            std::vector<int>{7, 9},
+        simulation.output == std::vector<int>{7, 9},
         "Colisao com o rotulo principal."
         );
 
     require(
-        simulation.calls == 1 &&
-            simulation.returns == 1,
+        simulation.calls == 1 && simulation.returns == 1,
         "Fluxo de chamada invalido."
         );
 }
 
 // ============================================================
-// OPERACOES NAO SUPORTADAS E DIAGNOSTICOS
+// M3.2 - RETORNO DE FUNCOES
+// ============================================================
+
+void testFunctionWithoutArguments()
+{
+    expectOutput(
+        R"(programa funcaoSemParametros
+funcao inteiro constante()
+inicio
+retorne 8;
+fimfuncao
+inicio
+inteiro resultado;
+resultado recebe constante();
+mostre(resultado);
+fim)",
+        {8},
+        1,
+        "Funcao sem parametros e retorno literal"
+        );
+}
+
+void testFunctionDirectAssignment()
+{
+    expectOutput(
+        R"(programa funcaoComRetorno
+funcao inteiro dobro(inteiro valor)
+inicio
+retorne valor mais valor;
+fimfuncao
+inicio
+inteiro numero;
+numero recebe dobro(7);
+mostre(numero);
+fim)",
+        {14},
+        1,
+        "Atribuicao direta do retorno"
+        );
+}
+
+void testFunctionReturnVariable()
+{
+    expectOutput(
+        R"(programa retornoVariavel
+funcao inteiro incrementar(inteiro valor)
+inicio
+inteiro resultado;
+resultado recebe valor mais 1;
+retorne resultado;
+fimfuncao
+inicio
+inteiro numero;
+numero recebe incrementar(9);
+mostre(numero);
+fim)",
+        {10},
+        1,
+        "Retorno de variavel local"
+        );
+}
+
+void testFunctionMultipleParameters()
+{
+    expectOutput(
+        R"(programa funcaoMultiplosParametros
+funcao inteiro subtrair(inteiro z, inteiro a)
+inicio
+retorne z menos a;
+fimfuncao
+inicio
+inteiro resultado;
+resultado recebe subtrair(20, 7);
+mostre(resultado);
+fim)",
+        {13},
+        1,
+        "Funcao com multiplos parametros"
+        );
+}
+
+const std::string functionExample =
+    R"(programa exemplo
+funcao inteiro dobro(inteiro x)
+inicio
+retorne x mais x;
+fimfuncao
+inicio
+inteiro a;
+a recebe dobro(3) mais 1;
+mostre(a);
+fim)";
+
+void testFunctionInExpression()
+{
+    expectOutput(
+        functionExample,
+        {7},
+        1,
+        "Exemplo de retorno utilizado em expressao"
+        );
+}
+
+void testRepeatedFunctionCalls()
+{
+    expectOutput(
+        R"(programa preservarTemporarios
+funcao inteiro dobro(inteiro x)
+inicio
+retorne (x mais 1) mais (x menos 1);
+fimfuncao
+inicio
+inteiro resultado;
+resultado recebe dobro(3) mais dobro(4);
+mostre(resultado);
+resultado recebe 20 menos dobro(3);
+mostre(resultado);
+resultado recebe dobro(8) menos dobro(3);
+mostre(resultado);
+fim)",
+        {14, 14, 10},
+        5,
+        "Chamadas repetidas e temporarios independentes"
+        );
+}
+
+void testNestedFunctionArguments()
+{
+    expectOutput(
+        R"(programa argumentosAninhados
+funcao inteiro dobro(inteiro x)
+inicio
+retorne (x mais 1) mais (x menos 1);
+fimfuncao
+funcao inteiro soma(inteiro x, inteiro y)
+inicio
+retorne x mais y;
+fimfuncao
+inicio
+inteiro resultado;
+resultado recebe dobro(dobro(3));
+mostre(resultado);
+resultado recebe soma(dobro(3), dobro(4));
+mostre(resultado);
+fim)",
+        {12, 14},
+        5,
+        "Chamadas aninhadas como argumentos"
+        );
+}
+
+void testNestedCallsToSameRoutine()
+{
+    expectOutput(
+        R"(programa mesmaRotina
+funcao inteiro subtrair(inteiro x, inteiro y)
+inicio
+retorne x menos y;
+fimfuncao
+inicio
+inteiro resultado;
+resultado recebe subtrair(20, subtrair(8, 3));
+mostre(resultado);
+fim)",
+        {15},
+        2,
+        "Parametros de chamada externa protegidos"
+        );
+}
+
+void testArgumentEvaluationOrder()
+{
+    expectOutput(
+        R"(programa ordemArgumentos
+funcao inteiro marcar(inteiro x)
+inicio
+mostre(x);
+retorne x;
+fimfuncao
+funcao inteiro subtrair(inteiro x, inteiro y)
+inicio
+retorne x menos y;
+fimfuncao
+inicio
+inteiro resultado;
+resultado recebe subtrair(marcar(9), marcar(4));
+mostre(resultado);
+fim)",
+        {9, 4, 5},
+        3,
+        "Avaliacao de argumentos da esquerda para direita"
+        );
+}
+
+void testFunctionArgumentCopy()
+{
+    expectOutput(
+        R"(programa funcaoPorCopia
+funcao inteiro alterar(inteiro x)
+inicio
+x recebe x mais 10;
+retorne x;
+fimfuncao
+inicio
+inteiro original, resultado;
+original recebe 5;
+resultado recebe alterar(original);
+mostre(resultado);
+mostre(original);
+fim)",
+        {15, 5},
+        1,
+        "Parametro de funcao passado por copia"
+        );
+}
+
+void testFunctionAsStatement()
+{
+    expectOutput(
+        R"(programa descartarRetorno
+funcao inteiro exibir(inteiro x)
+inicio
+mostre(x);
+retorne x mais 1;
+fimfuncao
+inicio
+exibir(7);
+mostre(9);
+fim)",
+        {7, 9},
+        1,
+        "Funcao chamada como comando"
+        );
+}
+
+void testFunctionInCondition()
+{
+    expectOutput(
+        R"(programa condicaoComFuncao
+funcao inteiro dobro(inteiro x)
+inicio
+retorne (x mais 1) mais (x menos 1);
+fimfuncao
+inicio
+se dobro(4) maiorQue dobro(3) entao
+mostre(1);
+senao
+mostre(0);
+fimse
+fim)",
+        {1},
+        2,
+        "Funcoes em expressao relacional"
+        );
+}
+
+void testFunctionInsideLoop()
+{
+    expectOutput(
+        R"(programa funcaoEmLaco
+funcao inteiro dobro(inteiro x)
+inicio
+retorne x mais x;
+fimfuncao
+inicio
+inteiro contador, resultado;
+contador recebe 1;
+enquanto contador menorIgualQue 3 faca
+resultado recebe dobro(contador);
+mostre(resultado);
+contador recebe contador mais 1;
+fimenquanto
+fim)",
+        {2, 4, 6},
+        3,
+        "Funcao chamada dentro de laco"
+        );
+}
+
+void testFunctionInLoopCondition()
+{
+    expectOutput(
+        R"(programa funcaoNaCondicao
+funcao inteiro dobro(inteiro x)
+inicio
+retorne x mais x;
+fimfuncao
+inicio
+inteiro contador;
+contador recebe 1;
+enquanto dobro(contador) menorQue 7 faca
+mostre(contador);
+contador recebe contador mais 1;
+fimenquanto
+fim)",
+        {1, 2, 3},
+        4,
+        "Funcao avaliada a cada teste do laco"
+        );
+}
+
+void testFunctionWithBitwiseOperators()
+{
+    expectOutput(
+        R"(programa funcaoBitwise
+funcao inteiro dobro(inteiro x)
+inicio
+retorne x mais x;
+fimfuncao
+inicio
+inteiro resultado;
+resultado recebe dobro(3) eBitBit dobro(5);
+mostre(resultado);
+resultado recebe dobro(3) ouBitBit dobro(5);
+mostre(resultado);
+resultado recebe menos dobro(4);
+mostre(resultado);
+fim)",
+        {2, 14, -8},
+        5,
+        "Funcoes em operacoes inteiras e bit a bit"
+        );
+}
+
+void testFunctionAndVectorState()
+{
+    expectOutput(
+        R"(programa vetorEFuncao
+funcao inteiro calcular(inteiro x)
+inicio
+inteiro local[2];
+local[1] recebe x mais 10;
+retorne local[1];
+fimfuncao
+inicio
+inteiro dados[3];
+dados[0] recebe 1;
+dados[1] recebe 2;
+dados[2] recebe 3;
+dados[0] recebe calcular(7);
+mostre(dados[0]);
+mostre(dados[1]);
+mostre(dados[2]);
+fim)",
+        {17, 2, 3},
+        1,
+        "Preservacao do indice de vetor durante CALL"
+        );
+}
+
+void testFunctionAsVectorIndex()
+{
+    expectOutput(
+        R"(programa funcaoComoIndice
+funcao inteiro indice()
+inicio
+retorne 1;
+fimfuncao
+inicio
+inteiro dados[3];
+dados[0] recebe 10;
+dados[1] recebe 20;
+dados[2] recebe 30;
+mostre(dados[indice()]);
+fim)",
+        {20},
+        1,
+        "Retorno de funcao utilizado como indice"
+        );
+}
+
+void testFunctionIr()
+{
+    const CompilerService compiler;
+
+    const AnalysisResult analysis =
+        compiler.analyze(functionExample);
+
+    require(
+        analysis.success,
+        "Analise do exemplo de funcao falhou: " +
+            analysis.message
+        );
+
+    require(
+        analysis.assembly.empty(),
+        "Analise nao deveria gerar Assembly."
+        );
+
+    const bip::BipIrBuilder builder;
+
+    const bip::Program program =
+        builder.build(functionExample, analysis);
+
+    require(
+        program.routines.size() == 1,
+        "Quantidade incorreta de funcoes."
+        );
+
+    const bip::Routine &routine = program.routines.front();
+
+    require(
+        routine.name == "dobro" &&
+            routine.returnType == "inteiro" &&
+            routine.returnExpression,
+        "Metadados de retorno invalidos."
+        );
+
+    require(
+        routine.returnExpression->operation == bip::Operation::Add,
+        "Expressao de retorno incorreta."
+        );
+
+    require(
+        !program.statements.empty(),
+        "Comandos do programa principal ausentes."
+        );
+
+    const bip::Statement &assignment = program.statements.front();
+
+    require(
+        assignment.kind == bip::StatementKind::Assignment &&
+            assignment.expression &&
+            assignment.expression->operation == bip::Operation::Add,
+        "Atribuicao de retorno incorreta."
+        );
+
+    const auto &call = assignment.expression->left;
+
+    require(
+        call &&
+            call->operation == bip::Operation::FunctionCall &&
+            call->name == "dobro" &&
+            call->arguments.size() == 1,
+        "Chamada de funcao ausente do IR."
+        );
+}
+
+// ============================================================
+// TESTES NEGATIVOS
 // ============================================================
 
 void testUnsupportedParameterType()
 {
     expectFailure(
         R"(programa parametroFlutuante
-
 procedimento exibir(flutuante valor)
 inicio
 mostre(1);
 fimprocedimento
-
 inicio
 exibir(1.5);
 fim)",
@@ -1593,12 +1772,10 @@ void testUnsupportedVectorParameter()
 {
     expectFailure(
         R"(programa parametroVetorial
-
 procedimento exibir(inteiro valores[3])
 inicio
 mostre(valores[0]);
 fimprocedimento
-
 inicio
 mostre(1);
 fim)",
@@ -1611,12 +1788,10 @@ void testUnsupportedOperationInArgument()
 {
     expectFailure(
         R"(programa argumentoInvalido
-
 procedimento exibir(inteiro valor)
 inicio
 mostre(valor);
 fimprocedimento
-
 inicio
 exibir(2 vezes 3);
 fim)",
@@ -1625,23 +1800,71 @@ fim)",
         );
 }
 
-void testUnsupportedFunction()
+void testUnsupportedReturnType()
 {
     expectFailure(
-        R"(programa funcaoComRetorno
-
-funcao inteiro dobro(inteiro valor)
+        R"(programa retornoFlutuante
+funcao flutuante calcular()
 inicio
-retorne valor mais valor;
+retorne 1.5;
 fimfuncao
-
 inicio
-inteiro numero;
-numero recebe dobro(7);
-mostre(numero);
+calcular();
 fim)",
-        "Funcao utilizada em expressao",
-        "Funcoes com retorno"
+        "Tipo de retorno nao representado pelo gerador",
+        "Tipo de retorno sem suporte BIP"
+        );
+}
+
+void testUnsupportedReturnOperation()
+{
+    expectFailure(
+        R"(programa retornoMultiplicacao
+funcao inteiro calcular(inteiro x)
+inicio
+retorne x vezes 2;
+fimfuncao
+inicio
+inteiro resultado;
+resultado recebe calcular(3);
+mostre(resultado);
+fim)",
+        "Operacao nao suportada no retorno",
+        "Retorno da funcao 'calcular'"
+        );
+}
+
+void testIncompatibleReturn()
+{
+    expectFailure(
+        R"(programa retornoIncompativel
+funcao inteiro calcular()
+inicio
+retorne "teste";
+fimfuncao
+inicio
+mostre(1);
+fim)",
+        "Tipo de retorno incompativel",
+        "Retorno incompativel na funcao 'calcular'"
+        );
+}
+
+void testProcedureAsValue()
+{
+    expectFailure(
+        R"(programa procedimentoComoValor
+procedimento exibir()
+inicio
+mostre(1);
+fimprocedimento
+inicio
+inteiro resultado;
+resultado recebe exibir();
+mostre(resultado);
+fim)",
+        "Procedimento em expressao",
+        "Procedimento 'exibir' nao pode participar de uma expressao"
         );
 }
 
@@ -1649,12 +1872,10 @@ void testUnsupportedRecursion()
 {
     expectFailure(
         R"(programa recursao
-
 procedimento repetir(inteiro valor)
 inicio
 repetir(valor);
 fimprocedimento
-
 inicio
 repetir(1);
 fim)",
@@ -1663,26 +1884,65 @@ fim)",
         );
 }
 
-void testUnsupportedNestedCall()
+void testRecursiveFunction()
 {
     expectFailure(
-        R"(programa chamadaAninhada
+        R"(programa funcaoRecursiva
+funcao inteiro repetir(inteiro valor)
+inicio
+retorne repetir(valor);
+fimfuncao
+inicio
+inteiro resultado;
+resultado recebe repetir(1);
+mostre(resultado);
+fim)",
+        "Recursao direta em funcao",
+        "Recursao"
+        );
+}
 
+void testCallsBetweenRoutines()
+{
+    const std::string nestedFunctionSource =
+        R"(programa chamadaAninhada
+funcao inteiro dobro(inteiro x)
+inicio
+retorne x mais x;
+fimfuncao
+funcao inteiro calcular(inteiro x)
+inicio
+retorne dobro(x) mais 1;
+fimfuncao
+inicio
+inteiro resultado;
+resultado recebe calcular(3);
+mostre(resultado);
+fim)";
+    expectOutput(
+        nestedFunctionSource,
+        {7},
+        2,
+        "Chamada de funcao por outra funcao",
+        2
+        );
+    expectOutput(
+        R"(programa procedimentosAninhados
 procedimento primeira()
 inicio
 mostre(1);
 fimprocedimento
-
 procedimento segunda()
 inicio
 primeira();
+mostre(7);
 fimprocedimento
-
 inicio
 segunda();
 fim)",
-        "Chamada entre rotinas",
-        "Chamadas entre sub-rotinas"
+        {1, 7},
+        2,
+        "Chamada de procedimento por procedimento"
         );
 }
 
@@ -1690,12 +1950,10 @@ void testWrongArgumentCount()
 {
     expectFailure(
         R"(programa quantidadeIncorreta
-
 procedimento exibir(inteiro valor)
 inicio
 mostre(valor);
 fimprocedimento
-
 inicio
 exibir();
 fim)",
@@ -1704,11 +1962,74 @@ fim)",
         );
 }
 
+void testFunctionArgumentCount()
+{
+    const std::string definitions =
+        "programa quantidadeFuncao\n"
+        "funcao inteiro soma(inteiro x, inteiro y)\n"
+        "inicio\n"
+        "retorne x mais y;\n"
+        "fimfuncao\n"
+        "inicio\n"
+        "inteiro resultado;\n";
+
+    expectFailure(
+        definitions +
+            "resultado recebe soma(1);\n"
+            "mostre(resultado);\nfim",
+        "Argumento insuficiente em funcao",
+        "esperava 2 parametros, mas recebeu 1"
+        );
+
+    expectFailure(
+        definitions +
+            "resultado recebe soma(1, 2, 3);\n"
+            "mostre(resultado);\nfim",
+        "Argumento excedente em funcao",
+        "esperava 2 parametros, mas recebeu 3"
+        );
+}
+
+void testWrongFunctionArgumentType()
+{
+    expectFailure(
+        R"(programa tipoArgumento
+funcao inteiro dobro(inteiro x)
+inicio
+retorne x mais x;
+fimfuncao
+inicio
+inteiro resultado;
+resultado recebe dobro("teste");
+mostre(resultado);
+fim)",
+        "Argumento incompativel em funcao",
+        "O argumento 1 da funcao 'dobro' possui tipo incompativel"
+        );
+}
+
+void testWrongArgumentOrder()
+{
+    expectFailure(
+        R"(programa ordemIncompativel
+funcao inteiro calcular(inteiro numero, texto descricao)
+inicio
+retorne numero;
+fimfuncao
+inicio
+inteiro resultado;
+resultado recebe calcular("teste", 10);
+mostre(resultado);
+fim)",
+        "Tipos dos argumentos em ordem incorreta",
+        "esperado INTEIRO, recebido TEXTO"
+        );
+}
+
 void testUnknownRoutine()
 {
     expectFailure(
         R"(programa rotinaInexistente
-
 inicio
 inexistente();
 fim)",
@@ -1716,6 +2037,110 @@ fim)",
         "nao foi declarada"
         );
 }
+
+void testUnknownFunction()
+{
+    expectFailure(
+        R"(programa funcaoInexistente
+inicio
+inteiro resultado;
+resultado recebe inexistente(2);
+mostre(resultado);
+fim)",
+        "Funcao inexistente",
+        "nao foi declarada"
+        );
+}
+
+// ============================================================
+// INTEGRACAO COM O COMPILER SERVICE
+// ============================================================
+
+void testFunctionAssemblyNotReused()
+{
+    const CompilerService compiler;
+
+    const AnalysisResult first =
+        compiler.compile(functionExample);
+
+    require(
+        first.success && !first.assembly.empty(),
+        "Primeira compilacao de funcao falhou."
+        );
+
+    require(
+        simulate(first.assembly).output ==
+            std::vector<int>{7},
+        "Resultado incorreto na primeira compilacao."
+        );
+
+    const AnalysisResult semanticFailure =
+        compiler.compile(
+            R"(programa erroSemantico
+funcao inteiro dobro(inteiro x)
+inicio
+retorne x mais x;
+fimfuncao
+inicio
+inteiro resultado;
+resultado recebe dobro("teste");
+mostre(resultado);
+fim)"
+            );
+
+    require(
+        !semanticFailure.success &&
+            semanticFailure.assembly.empty() &&
+            !semanticFailure.errors.empty(),
+        "Falha semantica reaproveitou Assembly."
+        );
+
+    require(
+        semanticFailure.errors.front().phase ==
+            AnalysisPhase::Semantic,
+        "Fase do erro semantico incorreta."
+        );
+
+    const AnalysisResult codegenFailure =
+        compiler.compile(
+            R"(programa erroGeracao
+funcao inteiro calcular(inteiro x)
+inicio
+retorne x vezes 2;
+fimfuncao
+inicio
+inteiro resultado;
+resultado recebe calcular(3);
+mostre(resultado);
+fim)"
+            );
+
+    require(
+        !codegenFailure.success &&
+            codegenFailure.assembly.empty() &&
+            !codegenFailure.errors.empty(),
+        "Falha de geracao reaproveitou Assembly."
+        );
+
+    require(
+        codegenFailure.errors.front().phase ==
+            AnalysisPhase::CodeGeneration,
+        "Fase do erro de geracao incorreta."
+        );
+
+    const AnalysisResult last =
+        compiler.compile(functionExample);
+
+    require(
+        last.success &&
+            last.assembly == first.assembly,
+        "Nova compilacao valida nao foi deterministica."
+        );
+}
+
+// ============================================================
+// LIMITES DA ARQUITETURA E REGRESSAO
+// ============================================================
 
 void testMemoryLimit()
 {
@@ -1740,9 +2165,8 @@ void testMemoryLimit()
     catch (const bip::CodegenError &error)
     {
         rejected =
-            std::string(error.what()).find(
-                "memoria"
-                ) != std::string::npos;
+            std::string(error.what()).find("memoria") !=
+            std::string::npos;
     }
 
     require(
@@ -1755,8 +2179,7 @@ void testInstructionLimit()
 {
     bip::Program program;
 
-    auto literal =
-        std::make_shared<bip::Expression>();
+    auto literal = std::make_shared<bip::Expression>();
 
     literal->operation = bip::Operation::Literal;
     literal->value = 1;
@@ -1766,12 +2189,7 @@ void testInstructionLimit()
     statement.kind = bip::StatementKind::Output;
     statement.expression = literal;
 
-    // Cada saida produz LDI e STO.
-    // 1024 saidas + HLT excedem 2048 instrucoes.
-    program.statements.assign(
-        1024,
-        statement
-        );
+    program.statements.assign(1024, statement);
 
     const bip::BipEmitter emitter;
 
@@ -1799,7 +2217,6 @@ void testPreviousProgramRegression()
 {
     const std::string source =
         R"(programa regressao
-
 inicio
 inteiro numero;
 numero recebe 7;
@@ -1807,10 +2224,7 @@ mostre(numero);
 fim)";
 
     const AnalysisResult result =
-        compileSuccessfully(
-            source,
-            "Regressao de programa sem rotinas"
-            );
+        compileSuccessfully(source, "Regressao sem rotinas");
 
     const std::string expected =
         ".data\n"
@@ -1848,7 +2262,7 @@ int main()
 {
     try
     {
-        // Chamadas e passagem de parametros.
+        // Procedimentos e parametros por copia.
         testProcedureWithoutArguments();
         testProcedureWithOneArgument();
         testMultipleArguments();
@@ -1866,27 +2280,56 @@ int main()
         testFormalParameterMetadata();
         testDeterministicGeneration();
 
-        // Nomenclatura de acordo com os slides.
+        // Nomenclatura e escopos.
         testReadableRoutineNames();
         testReadableInternalScopes();
         testReadableNameCollisions();
         testReservedPrincipalLabel();
 
-        // Rejeicao de recursos nao suportados.
+        // Retorno de funcoes.
+        testFunctionWithoutArguments();
+        testFunctionDirectAssignment();
+        testFunctionReturnVariable();
+        testFunctionMultipleParameters();
+        testFunctionInExpression();
+        testRepeatedFunctionCalls();
+        testNestedFunctionArguments();
+        testNestedCallsToSameRoutine();
+        testArgumentEvaluationOrder();
+        testFunctionArgumentCopy();
+        testFunctionAsStatement();
+        testFunctionInCondition();
+        testFunctionInsideLoop();
+        testFunctionInLoopCondition();
+        testFunctionWithBitwiseOperators();
+        testFunctionAndVectorState();
+        testFunctionAsVectorIndex();
+        testFunctionIr();
+
+        // Testes negativos.
         testUnsupportedParameterType();
         testUnsupportedVectorParameter();
         testUnsupportedOperationInArgument();
-        testUnsupportedFunction();
+        testUnsupportedReturnType();
+        testUnsupportedReturnOperation();
+        testIncompatibleReturn();
+        testProcedureAsValue();
         testUnsupportedRecursion();
-        testUnsupportedNestedCall();
+        testRecursiveFunction();
+        testCallsBetweenRoutines();
         testWrongArgumentCount();
+        testFunctionArgumentCount();
+        testWrongFunctionArgumentType();
+        testWrongArgumentOrder();
         testUnknownRoutine();
+        testUnknownFunction();
 
-        // Limites da arquitetura.
+        // Integracao e Assembly residual.
+        testFunctionAssemblyNotReused();
+
+        // Limites da arquitetura e regressao.
         testMemoryLimit();
         testInstructionLimit();
-
-        // Regressao.
         testPreviousProgramRegression();
 
         std::cout

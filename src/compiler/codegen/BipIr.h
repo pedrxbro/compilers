@@ -38,7 +38,10 @@ enum class Operation
 
     LogicalAnd,
     LogicalOr,
-    LogicalNot
+    LogicalNot,
+
+    // M3.2: chamada de funcao utilizada como valor.
+    FunctionCall
 };
 
 struct Expression;
@@ -56,6 +59,10 @@ struct Expression
     ExpressionPtr left;
     ExpressionPtr right;
     ExpressionPtr index;
+
+    // Argumentos de uma chamada de funcao.
+    std::vector<ExpressionPtr> arguments;
+    int position = -1;
 };
 
 struct Declaration
@@ -97,13 +104,13 @@ struct Statement
     std::vector<Statement> initializationStatements;
     std::vector<Statement> postStatements;
 
-    // M3.2: chamada de sub-rotina.
+    // Chamada de sub-rotina utilizada como comando.
     std::string routineName;
     std::vector<ExpressionPtr> arguments;
     int position = -1;
 };
 
-// M3.2: parametro formal associado a uma celula de memoria.
+// Parametro formal associado a uma celula de memoria.
 struct FormalParameter
 {
     std::string name;
@@ -114,7 +121,7 @@ struct FormalParameter
     std::size_t position = 0;
 };
 
-// M3.2: definicao de uma sub-rotina.
+// Definicao de uma sub-rotina.
 struct Routine
 {
     std::string name;
@@ -125,6 +132,11 @@ struct Routine
     std::vector<Statement> statements;
 
     int position = -1;
+
+    // Procedimentos possuem tipo void e retorno nulo.
+    // Funcoes possuem uma expressao de retorno obrigatoria.
+    std::string returnType = "void";
+    ExpressionPtr returnExpression;
 };
 
 struct Program
@@ -136,7 +148,7 @@ struct Program
     // conflitos entre nomes de usuario e rotulos internos.
     std::vector<std::string> reservedNames;
 
-    // M3.2: rotinas na ordem de declaracao.
+    // Rotinas na ordem de declaracao.
     std::vector<Routine> routines;
 };
 
