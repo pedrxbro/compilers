@@ -38,7 +38,10 @@ enum class Operation
 
     LogicalAnd,
     LogicalOr,
-    LogicalNot
+    LogicalNot,
+
+    // M3.2: chamada de funcao utilizada como valor.
+    FunctionCall
 };
 
 struct Expression;
@@ -56,6 +59,10 @@ struct Expression
     ExpressionPtr left;
     ExpressionPtr right;
     ExpressionPtr index;
+
+    // Argumentos de uma chamada de funcao.
+    std::vector<ExpressionPtr> arguments;
+    int position = -1;
 };
 
 struct Declaration
@@ -73,7 +80,8 @@ enum class StatementKind
     Conditional,
     While,
     RepeatUntil,
-    For
+    For,
+    Call
 };
 
 struct Statement
@@ -93,11 +101,42 @@ struct Statement
     std::vector<Statement> loopStatements;
 
     // Operacoes do cabecalho do laco para.
-    // A inicializacao executa uma vez, antes do teste.
     std::vector<Statement> initializationStatements;
-
-    // A pos-operacao executa apos cada iteracao do corpo.
     std::vector<Statement> postStatements;
+
+    // Chamada de sub-rotina utilizada como comando.
+    std::string routineName;
+    std::vector<ExpressionPtr> arguments;
+    int position = -1;
+};
+
+// Parametro formal associado a uma celula de memoria.
+struct FormalParameter
+{
+    std::string name;
+    std::string assemblyName;
+    std::string type;
+    std::string scope;
+
+    std::size_t position = 0;
+};
+
+// Definicao de uma sub-rotina.
+struct Routine
+{
+    std::string name;
+    std::string label;
+    std::string scope;
+
+    std::vector<FormalParameter> parameters;
+    std::vector<Statement> statements;
+
+    int position = -1;
+
+    // Procedimentos possuem tipo void e retorno nulo.
+    // Funcoes possuem uma expressao de retorno obrigatoria.
+    std::string returnType = "void";
+    ExpressionPtr returnExpression;
 };
 
 struct Program
@@ -108,6 +147,9 @@ struct Program
     // Identificadores originais reservados para impedir
     // conflitos entre nomes de usuario e rotulos internos.
     std::vector<std::string> reservedNames;
+
+    // Rotinas na ordem de declaracao.
+    std::vector<Routine> routines;
 };
 
 class CodegenError : public std::runtime_error

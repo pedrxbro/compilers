@@ -20,11 +20,15 @@ constexpr int MIN_WORD = -32768;
 constexpr int MAX_WORD = 32767;
 
 constexpr std::size_t MAX_DATA_CELLS = 2048;
+constexpr std::size_t MAX_INSTRUCTIONS = 2048;
 
 struct Temporary
 {
     std::string name;
     bool inUse = false;
+
+    // Nome vazio representa o programa principal.
+    std::string owner;
 };
 
 std::string normalizedName(const std::string &name)
@@ -114,21 +118,14 @@ public:
     explicit EmitterState(const Program &program)
         : program_(program)
     {
-        // Os nomes de origem tambem ficam reservados,
-        // inclusive quando sao substituidos por nomes
-        // exclusivos de memoria para escopos internos.
-        for (const std::string &name :
-             program_.reservedNames)
+        for (const std::string &name : program_.reservedNames)
         {
-            occupiedNames_.insert(
-                normalizedName(name)
-                );
+            occupiedNames_.insert(normalizedName(name));
         }
 
         occupiedNames_.insert("_PRINCIPAL");
 
-        std::unordered_set<std::string>
-            declarationLabels;
+        std::unordered_set<std::string> declarationLabels;
 
         for (const Declaration &declaration :
              program_.declarations)
@@ -188,10 +185,122 @@ public:
                 normalizedName(declaration.name)
                 );
         }
+
+        for (const Routine &routine : program_.routines)
+        {
+            if (routine.name.empty() || routine.label.empty())
+            {
+                throw CodegenError(
+                    "Rotina com nome ou rotulo invalido.",
+                    routine.position
+                    );
+            }
+
+            if (!routines_.emplace(
+                              routine.name,
+                              &routine
+                              ).second)
+            {
+                throw CodegenError(
+                    "Rotina duplicada no IR: " +
+                        routine.name,
+                    routine.position
+                    );
+            }
+
+            if (!occupiedNames_.insert(
+                                   normalizedName(routine.label)
+                                   ).second)
+            {
+                throw CodegenError(
+                    "Colisao no rotulo da rotina '" +
+                        routine.name + "'.",
+                    routine.position
+                    );
+            }
+
+            // Valida o contrato de retorno da rotina.
+            if (routine.returnType == "void")
+            {
+                if (routine.returnExpression)
+                {
+                    throw CodegenError(
+                        "O procedimento '" + routine.name +
+                            "' nao pode retornar valor.",
+                        routine.position
+                        );
+                }
+            }
+            else
+            {
+                if (routine.returnType != "inteiro")
+                {
+                    throw CodegenError(
+                        "Tipo de retorno sem suporte BIP na funcao '" +
+                            routine.name + "': " +
+                            routine.returnType + ".",
+                        routine.position
+                        );
+                }
+
+                if (!routine.returnExpression)
+                {
+                    throw CodegenError(
+                        "A funcao '" + routine.name +
+                            "' nao possui expressao de retorno.",
+                        routine.position
+                        );
+                }
+            }
+
+            for (std::size_t i = 0;
+                 i < routine.parameters.size();
+                 ++i)
+            {
+                const FormalParameter &parameter =
+                    routine.parameters[i];
+
+                if (parameter.type != "inteiro" ||
+                    parameter.scope != routine.scope ||
+                    parameter.position != i + 1)
+                {
+                    throw CodegenError(
+                        "Parametro formal invalido na rotina '" +
+                            routine.name + "'.",
+                        routine.position
+                        );
+                }
+
+                requireScalar(parameter.assemblyName);
+
+                if (!parameterMemory_.insert(
+                                         normalizedName(parameter.assemblyName)
+                                         ).second)
+                {
+                    throw CodegenError(
+                        "Celula de parametro compartilhada "
+                        "indevidamente entre rotinas.",
+                        routine.position
+                        );
+                }
+            }
+        }
     }
 
     std::string generate()
     {
+        if (!program_.routines.empty())
+        {
+            instruction("JMP", "_PRINCIPAL");
+
+            for (const Routine &routine : program_.routines)
+            {
+                emitRoutine(routine);
+            }
+        }
+
+        label("_PRINCIPAL");
+
         emitStatementList(program_.statements);
 
         instruction("HLT", "0");
@@ -220,7 +329,6 @@ public:
 
         output << ".data\n";
 
-        // Mantem o formato contiguo de vetores da M2.2.
         for (const Declaration &declaration :
              program_.declarations)
         {
@@ -245,7 +353,6 @@ public:
         }
 
         output << ".text\n";
-        output << "_PRINCIPAL:\n";
 
         for (const std::string &line : instructions_)
         {
@@ -267,8 +374,7 @@ private:
         const std::string &name
         ) const
     {
-        const auto found =
-            declarations_.find(name);
+        const auto found = declarations_.find(name);
 
         if (found == declarations_.end())
         {
@@ -281,9 +387,7 @@ private:
         return found->second;
     }
 
-    void requireScalar(
-        const std::string &name
-        ) const
+    void requireScalar(const std::string &name) const
     {
         const Declaration &declaration =
             requireDeclaration(name);
@@ -296,9 +400,7 @@ private:
         }
     }
 
-    void requireVector(
-        const std::string &name
-        ) const
+    void requireVector(const std::string &name) const
     {
         const Declaration &declaration =
             requireDeclaration(name);
@@ -311,14 +413,40 @@ private:
         }
     }
 
+    const Routine &requireRoutine(
+        const std::string &name,
+        int position
+        ) const
+    {
+        const auto found = routines_.find(name);
+
+        if (found == routines_.end())
+        {
+            throw CodegenError(
+                "Rotina nao definida no IR: " + name,
+                position
+                );
+        }
+
+        return *found->second;
+    }
+
     void instruction(
         const std::string &opcode,
         const std::string &operand
         )
     {
-        instructions_.push_back(
-            opcode + " " + operand
-            );
+        if (instructionCount_ >= MAX_INSTRUCTIONS)
+        {
+            throw CodegenError(
+                "Codigo excede a memoria de instrucoes "
+                "enderecavel do BIP."
+                );
+        }
+
+        instructions_.push_back(opcode + " " + operand);
+
+        ++instructionCount_;
     }
 
     void instruction(
@@ -326,37 +454,41 @@ private:
         int operand
         )
     {
-        instruction(
-            opcode,
-            std::to_string(operand)
-            );
+        instruction(opcode, std::to_string(operand));
     }
 
     void label(const std::string &name)
     {
         if (name.empty())
         {
+            throw CodegenError("Rotulo de desvio vazio.");
+        }
+
+        if (instructionCount_ >= MAX_INSTRUCTIONS)
+        {
             throw CodegenError(
-                "Rotulo de desvio vazio."
+                "Rotulo fora da memoria de instrucoes BIP."
+                );
+        }
+
+        if (!emittedLabels_.insert(
+                               normalizedName(name)
+                               ).second)
+        {
+            throw CodegenError(
+                "Rotulo emitido mais de uma vez: " + name
                 );
         }
 
         instructions_.push_back(name + ":");
     }
 
-    // Cada compilacao possui seu proprio contador.
-    // Os rotulos seguem o padrao R1, R2, R3, ...
-    // utilizado nos exemplos de Assembly do professor.
-    //
-    // A verificacao em occupiedNames_ evita conflitos
-    // com identificadores declarados pelo usuario.
     std::string newLabel()
     {
         for (;;)
         {
             const std::string candidate =
-                "R" +
-                std::to_string(nextLabelId_++);
+                "R" + std::to_string(nextLabelId_++);
 
             if (occupiedNames_.insert(
                                   normalizedName(candidate)
@@ -388,15 +520,31 @@ private:
         instruction("LDI", value);
     }
 
+    // ========================================================
+    // GERENCIAMENTO DE TEMPORARIOS
+    // ========================================================
+
     std::string acquireTemporary()
     {
+        // Uma rotina somente pode reutilizar temporarios
+        // pertencentes ao seu proprio contexto.
         for (Temporary &temporary : temporaries_)
         {
-            if (!temporary.inUse)
+            if (!temporary.inUse &&
+                temporary.owner == currentRoutine_)
             {
                 temporary.inUse = true;
                 return temporary.name;
             }
+        }
+
+        if (temporaries_.size() >=
+            MAX_DATA_CELLS - dataCells_)
+        {
+            throw CodegenError(
+                "Variaveis e temporarios excedem "
+                "a memoria de dados BIP."
+                );
         }
 
         std::string name;
@@ -415,7 +563,7 @@ private:
         }
 
         temporaries_.push_back(
-            {name, true}
+            {name, true, currentRoutine_}
             );
 
         return name;
@@ -425,18 +573,29 @@ private:
     {
         for (Temporary &temporary : temporaries_)
         {
-            if (temporary.name == name)
+            if (temporary.name != name)
             {
-                if (!temporary.inUse)
-                {
-                    throw CodegenError(
-                        "Liberacao duplicada de temporario."
-                        );
-                }
-
-                temporary.inUse = false;
-                return;
+                continue;
             }
+
+            if (temporary.owner != currentRoutine_)
+            {
+                throw CodegenError(
+                    "Tentativa de liberar temporario "
+                    "pertencente a outra rotina: " + name
+                    );
+            }
+
+            if (!temporary.inUse)
+            {
+                throw CodegenError(
+                    "Liberacao duplicada de temporario."
+                    );
+            }
+
+            temporary.inUse = false;
+
+            return;
         }
 
         throw CodegenError(
@@ -444,9 +603,176 @@ private:
             );
     }
 
-    static std::string memoryOpcode(
-        Operation operation
+    void ensureNoLiveTemporaries() const
+    {
+        for (const Temporary &temporary : temporaries_)
+        {
+            if (temporary.inUse)
+            {
+                throw CodegenError(
+                    "Entrada ou retorno de rotina com "
+                    "temporario ainda ocupado."
+                    );
+            }
+        }
+    }
+
+    // ========================================================
+    // M3.2 - PROCEDIMENTOS E FUNCOES
+    // ========================================================
+
+    void emitRoutine(const Routine &routine)
+    {
+        ensureNoLiveTemporaries();
+
+        currentRoutine_ = routine.name;
+
+        label(routine.label);
+
+        emitStatementList(routine.statements);
+
+        if (routine.returnType != "void")
+        {
+            try
+            {
+                // A expressao de retorno deve deixar
+                // o resultado final diretamente no ACC.
+                emitExpression(routine.returnExpression);
+            }
+            catch (const CodegenError &error)
+            {
+                throw CodegenError(
+                    "Retorno da funcao '" + routine.name +
+                        "': " + error.what(),
+                    error.position() >= 0
+                        ? error.position()
+                        : routine.position
+                    );
+            }
+        }
+
+        ensureNoLiveTemporaries();
+
+        // Nenhuma instrucao que altere o ACC deve ser
+        // emitida entre a expressao de retorno e RETURN.
+        instruction("RETURN", "0");
+
+        currentRoutine_.clear();
+    }
+
+    void emitCall(
+        const std::string &routineName,
+        const std::vector<ExpressionPtr> &arguments,
+        int position,
+        bool asValue
         )
+    {
+        const Routine &routine =
+            requireRoutine(routineName, position);
+
+        if (asValue && routine.returnType == "void")
+        {
+            throw CodegenError(
+                "O procedimento '" + routine.name +
+                    "' nao retorna valor e nao pode ser "
+                    "utilizado em uma expressao.",
+                position
+                );
+        }
+
+        if (currentRoutine_ == routine.name)
+        {
+            throw CodegenError(
+                "Recursao nao suportada na rotina '" +
+                    routine.name + "'.",
+                position
+                );
+        }
+
+        if (arguments.size() != routine.parameters.size())
+        {
+            const std::string description =
+                routine.returnType == "void"
+                    ? "O procedimento '"
+                    : "A funcao '";
+
+            throw CodegenError(
+                description + routine.name +
+                    "' esperava " +
+                    std::to_string(routine.parameters.size()) +
+                    " parametros, mas recebeu " +
+                    std::to_string(arguments.size()) + ".",
+                position
+                );
+        }
+
+        // Temporarios externos podem permanecer ocupados.
+        // As rotinas chamadas nao utilizam essas celulas.
+        std::vector<std::string> argumentTemporaries;
+
+        argumentTemporaries.reserve(arguments.size());
+
+        // Avalia todos os argumentos da esquerda para a direita
+        // antes de modificar qualquer parametro formal.
+        for (std::size_t i = 0; i < arguments.size(); ++i)
+        {
+            const std::string temporary = acquireTemporary();
+
+            try
+            {
+                emitExpression(arguments[i]);
+            }
+            catch (const CodegenError &error)
+            {
+                throw CodegenError(
+                    "Argumento " + std::to_string(i + 1) +
+                        " da sub-rotina '" + routine.name +
+                        "': " + error.what(),
+                    error.position() >= 0
+                        ? error.position()
+                        : position
+                    );
+            }
+
+            instruction("STO", temporary);
+
+            argumentTemporaries.push_back(temporary);
+        }
+
+        // Somente depois da avaliacao completa dos argumentos
+        // realiza a transferencia por copia.
+        for (std::size_t i = 0;
+             i < argumentTemporaries.size();
+             ++i)
+        {
+            const FormalParameter &parameter =
+                routine.parameters[i];
+
+            requireScalar(parameter.assemblyName);
+
+            instruction("LD", argumentTemporaries[i]);
+            instruction("STO", parameter.assemblyName);
+        }
+
+        // Libera exclusivamente os temporarios desta chamada.
+        // Os operandos externos permanecem ocupados.
+        for (const std::string &temporary : argumentTemporaries)
+        {
+            releaseTemporary(temporary);
+        }
+
+        instruction("CALL", routine.label);
+
+        // Se for uma funcao, o resultado agora esta no ACC.
+        // Nao restaura o ACC anterior e nao copia parametros
+        // modificados de volta para os argumentos originais.
+    }
+
+    // ========================================================
+    // EXPRESSOES ARITMETICAS E BIT A BIT
+    // ========================================================
+
+    static std::string memoryOpcode(Operation operation)
     {
         switch (operation)
         {
@@ -472,9 +798,7 @@ private:
         }
     }
 
-    static std::string immediateOpcode(
-        Operation operation
-        )
+    static std::string immediateOpcode(Operation operation)
     {
         switch (operation)
         {
@@ -509,11 +833,12 @@ private:
                 );
         }
 
-        if (expression.operation ==
-            Operation::BitwiseNot)
+        if (expression.operation == Operation::BitwiseNot)
         {
             emitExpression(expression.left);
+
             instruction("NOT", "0");
+
             return;
         }
 
@@ -530,16 +855,12 @@ private:
                 if (value >= MIN_IMMEDIATE &&
                     value <= MAX_IMMEDIATE)
                 {
-                    loadLiteral(
-                        static_cast<int>(value)
-                        );
-
+                    loadLiteral(static_cast<int>(value));
                     return;
                 }
             }
 
-            const std::string temporary =
-                acquireTemporary();
+            const std::string temporary = acquireTemporary();
 
             emitExpression(expression.left);
 
@@ -548,6 +869,7 @@ private:
             instruction("SUB", temporary);
 
             releaseTemporary(temporary);
+
             return;
         }
 
@@ -565,8 +887,7 @@ private:
                 );
         }
 
-        if (expression.right->operation !=
-            Operation::Literal)
+        if (expression.right->operation != Operation::Literal)
         {
             throw CodegenError(
                 "Deslocamento com quantidade dinamica "
@@ -587,8 +908,7 @@ private:
         emitExpression(expression.left);
 
         instruction(
-            expression.operation ==
-                    Operation::ShiftLeft
+            expression.operation == Operation::ShiftLeft
                 ? "SLL"
                 : "SRL",
             amount
@@ -604,17 +924,14 @@ private:
                 );
         }
 
-        if (expression.operation ==
-                Operation::ShiftLeft ||
-            expression.operation ==
-                Operation::ShiftRight)
+        if (expression.operation == Operation::ShiftLeft ||
+            expression.operation == Operation::ShiftRight)
         {
             emitShift(expression);
             return;
         }
 
-        const Expression &right =
-            *expression.right;
+        const Expression &right = *expression.right;
 
         if (right.operation == Operation::Literal &&
             fitsImmediate(right.value))
@@ -643,16 +960,16 @@ private:
             return;
         }
 
-        const std::string leftTemporary =
-            acquireTemporary();
+        // Protege o resultado esquerdo antes de avaliar
+        // o direito, que pode realizar chamadas de funcoes.
+        const std::string leftTemporary = acquireTemporary();
 
         emitExpression(expression.left);
         instruction("STO", leftTemporary);
 
         emitExpression(expression.right);
 
-        const std::string rightTemporary =
-            acquireTemporary();
+        const std::string rightTemporary = acquireTemporary();
 
         instruction("STO", rightTemporary);
         instruction("LD", leftTemporary);
@@ -666,9 +983,7 @@ private:
         releaseTemporary(leftTemporary);
     }
 
-    void emitExpression(
-        const ExpressionPtr &expression
-        )
+    void emitExpression(const ExpressionPtr &expression)
     {
         if (!expression)
         {
@@ -685,7 +1000,9 @@ private:
 
         case Operation::Variable:
             requireScalar(expression->name);
+
             instruction("LD", expression->name);
+
             return;
 
         case Operation::VectorElement:
@@ -699,8 +1016,20 @@ private:
             }
 
             emitExpression(expression->index);
+
             instruction("STO", "$indr");
             instruction("LDV", expression->name);
+
+            return;
+
+        case Operation::FunctionCall:
+            emitCall(
+                expression->name,
+                expression->arguments,
+                expression->position,
+                true
+                );
+
             return;
 
         case Operation::Negate:
@@ -726,9 +1055,10 @@ private:
         }
     }
 
-    // Avalia a comparacao como um desvio para dois
-    // destinos explicitos. A ordem de avaliacao dos
-    // operandos e preservada.
+    // ========================================================
+    // EXPRESSOES RELACIONAIS E LOGICAS - M3.1
+    // ========================================================
+
     void emitComparison(
         const Expression &expression,
         const std::string &trueLabel,
@@ -742,14 +1072,12 @@ private:
                 );
         }
 
-        const std::string leftTemporary =
-            acquireTemporary();
+        const std::string leftTemporary = acquireTemporary();
 
         emitExpression(expression.left);
         instruction("STO", leftTemporary);
 
-        const std::string rightTemporary =
-            acquireTemporary();
+        const std::string rightTemporary = acquireTemporary();
 
         emitExpression(expression.right);
         instruction("STO", rightTemporary);
@@ -759,9 +1087,6 @@ private:
         if (operation == Operation::Equal ||
             operation == Operation::NotEqual)
         {
-            // Igualdade e desigualdade dependem apenas
-            // de zero. O wrap da subtracao de 16 bits
-            // nao altera a igualdade de operandos.
             instruction("LD", leftTemporary);
             instruction("SUB", rightTemporary);
 
@@ -774,23 +1099,12 @@ private:
         }
         else
         {
-            // Para ordenacao, a subtracao de inteiros
-            // de sinais opostos pode produzir overflow.
-            //
-            // Com sinais opostos, a comparacao e
-            // decidida diretamente pelos sinais.
-            // Somente com sinais iguais fazemos SUB.
-            const std::string leftNegative =
-                newLabel();
-
-            const std::string positiveNegative =
-                newLabel();
-
-            const std::string negativePositive =
-                newLabel();
-
-            const std::string sameSign =
-                newLabel();
+            // Preserva a comparacao de sinais para evitar
+            // resultados incorretos por overflow da subtracao.
+            const std::string leftNegative = newLabel();
+            const std::string positiveNegative = newLabel();
+            const std::string negativePositive = newLabel();
+            const std::string sameSign = newLabel();
 
             instruction("LD", leftTemporary);
             instruction("BLT", leftNegative);
@@ -844,9 +1158,6 @@ private:
         releaseTemporary(leftTemporary);
     }
 
-    // Compila expressoes logicas com curto-circuito.
-    // Nao usa AND/OR bit a bit para representar
-    // operadores logicos da linguagem.
     void emitCondition(
         const ExpressionPtr &expression,
         const std::string &trueLabel,
@@ -869,6 +1180,7 @@ private:
                     ? trueLabel
                     : falseLabel
                 );
+
             return;
 
         case Operation::LogicalNot:
@@ -877,6 +1189,7 @@ private:
                 falseLabel,
                 trueLabel
                 );
+
             return;
 
         case Operation::LogicalAnd:
@@ -888,8 +1201,7 @@ private:
                     );
             }
 
-            const std::string evaluateRight =
-                newLabel();
+            const std::string evaluateRight = newLabel();
 
             emitCondition(
                 expression->left,
@@ -904,6 +1216,7 @@ private:
                 trueLabel,
                 falseLabel
                 );
+
             return;
         }
 
@@ -916,8 +1229,7 @@ private:
                     );
             }
 
-            const std::string evaluateRight =
-                newLabel();
+            const std::string evaluateRight = newLabel();
 
             emitCondition(
                 expression->left,
@@ -932,6 +1244,7 @@ private:
                 trueLabel,
                 falseLabel
                 );
+
             return;
         }
 
@@ -946,6 +1259,7 @@ private:
                 trueLabel,
                 falseLabel
                 );
+
             return;
         }
 
@@ -970,34 +1284,28 @@ private:
 
             emitExpression(statement.expression);
 
-            instruction(
-                "STO",
-                statement.destination
-                );
+            instruction("STO", statement.destination);
 
             return;
         }
 
         requireVector(statement.destination);
 
-        const std::string indexTemporary =
-            acquireTemporary();
+        // Protege o indice antes de avaliar o valor.
+        // A expressao de valor pode alterar ACC e $indr.
+        const std::string indexTemporary = acquireTemporary();
 
         emitExpression(statement.destinationIndex);
+
         instruction("STO", indexTemporary);
 
-        // A expressao direita pode acessar vetores e
-        // alterar o registrador especial $indr.
         emitExpression(statement.expression);
 
-        const std::string valueTemporary =
-            acquireTemporary();
+        const std::string valueTemporary = acquireTemporary();
 
         instruction("STO", valueTemporary);
-
         instruction("LD", indexTemporary);
         instruction("STO", "$indr");
-
         instruction("LD", valueTemporary);
         instruction("STOV", statement.destination);
 
@@ -1013,6 +1321,7 @@ private:
 
             instruction("LD", "$in_port");
             instruction("STO", statement.destination);
+
             return;
         }
 
@@ -1048,11 +1357,8 @@ private:
                 );
         }
 
-        const std::string thenLabel =
-            newLabel();
-
-        const std::string falseLabel =
-            newLabel();
+        const std::string thenLabel = newLabel();
+        const std::string falseLabel = newLabel();
 
         emitCondition(
             statement.expression,
@@ -1062,22 +1368,17 @@ private:
 
         label(thenLabel);
 
-        emitStatementList(
-            statement.thenStatements
-            );
+        emitStatementList(statement.thenStatements);
 
         if (statement.hasElse)
         {
-            const std::string endLabel =
-                newLabel();
+            const std::string endLabel = newLabel();
 
             instruction("JMP", endLabel);
 
             label(falseLabel);
 
-            emitStatementList(
-                statement.elseStatements
-                );
+            emitStatementList(statement.elseStatements);
 
             label(endLabel);
         }
@@ -1096,17 +1397,10 @@ private:
                 );
         }
 
-        const std::string conditionLabel =
-            newLabel();
+        const std::string conditionLabel = newLabel();
+        const std::string bodyLabel = newLabel();
+        const std::string endLabel = newLabel();
 
-        const std::string bodyLabel =
-            newLabel();
-
-        const std::string endLabel =
-            newLabel();
-
-        // Testa antes da primeira iteracao e novamente
-        // sempre que o corpo terminar.
         label(conditionLabel);
 
         emitCondition(
@@ -1117,9 +1411,7 @@ private:
 
         label(bodyLabel);
 
-        emitStatementList(
-            statement.loopStatements
-            );
+        emitStatementList(statement.loopStatements);
 
         instruction("JMP", conditionLabel);
 
@@ -1135,21 +1427,13 @@ private:
                 );
         }
 
-        const std::string startLabel =
-            newLabel();
+        const std::string startLabel = newLabel();
+        const std::string endLabel = newLabel();
 
-        const std::string endLabel =
-            newLabel();
-
-        // O corpo sempre executa antes do primeiro teste.
         label(startLabel);
 
-        emitStatementList(
-            statement.loopStatements
-            );
+        emitStatementList(statement.loopStatements);
 
-        // ATE e condicao de encerramento:
-        // verdadeiro encerra, falso repete.
         emitCondition(
             statement.expression,
             endLabel,
@@ -1187,46 +1471,27 @@ private:
                 );
         }
 
-        // 1. Inicializacao, executada uma unica vez.
-        emitStatementList(
-            statement.initializationStatements
-            );
+        emitStatementList(statement.initializationStatements);
 
-        const std::string conditionLabel =
-            newLabel();
+        const std::string conditionLabel = newLabel();
+        const std::string bodyLabel = newLabel();
+        const std::string endLabel = newLabel();
 
-        const std::string bodyLabel =
-            newLabel();
-
-        const std::string endLabel =
-            newLabel();
-
-        // 2. Inicio e 3. avaliacao da condicao.
         label(conditionLabel);
 
-        // 4. Condicao falsa desvia diretamente ao fim.
         emitCondition(
             statement.expression,
             bodyLabel,
             endLabel
             );
 
-        // 5. Corpo do laco.
         label(bodyLabel);
 
-        emitStatementList(
-            statement.loopStatements
-            );
+        emitStatementList(statement.loopStatements);
+        emitStatementList(statement.postStatements);
 
-        // 6. Pos-operacao, depois de todo o corpo.
-        emitStatementList(
-            statement.postStatements
-            );
-
-        // 7. Nova avaliacao da condicao.
         instruction("JMP", conditionLabel);
 
-        // 8. Encerramento.
         label(endLabel);
     }
 
@@ -1261,6 +1526,18 @@ private:
         case StatementKind::For:
             emitFor(statement);
             return;
+
+        case StatementKind::Call:
+            // Uma funcao tambem pode ser chamada como
+            // comando, descartando o valor retornado.
+            emitCall(
+                statement.routineName,
+                statement.arguments,
+                statement.position,
+                false
+                );
+
+            return;
         }
 
         throw CodegenError(
@@ -1285,10 +1562,19 @@ private:
         Declaration
         > declarations_;
 
-    std::unordered_set<std::string>
-        occupiedNames_;
+    std::unordered_map<
+        std::string,
+        const Routine *
+        > routines_;
+
+    std::unordered_set<std::string> occupiedNames_;
+    std::unordered_set<std::string> emittedLabels_;
+    std::unordered_set<std::string> parameterMemory_;
+
+    std::string currentRoutine_;
 
     std::size_t dataCells_ = 0;
+    std::size_t instructionCount_ = 0;
     std::size_t nextTemporaryId_ = 1;
     std::size_t nextLabelId_ = 1;
 
@@ -1298,11 +1584,10 @@ private:
 
 }
 
-std::string BipEmitter::emit(
-    const Program &program
-    ) const
+std::string BipEmitter::emit(const Program &program) const
 {
     EmitterState emitter(program);
+
     return emitter.generate();
 }
 
